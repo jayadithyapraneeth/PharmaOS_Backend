@@ -1,0 +1,60 @@
+package com.springboot.pharmaos.pharmaos_backend.controller;
+
+import com.springboot.pharmaos.pharmaos_backend.dto.projection.BrandComparisonProjection;
+import com.springboot.pharmaos.pharmaos_backend.dto.projection.FactoryProductDetailProjection;
+import com.springboot.pharmaos.pharmaos_backend.dto.projection.GenericMaterialSummaryProjection;
+import com.springboot.pharmaos.pharmaos_backend.dto.projection.GenericSaltExplorationProjection;
+import com.springboot.pharmaos.pharmaos_backend.service.ProductCatalogService;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/pharmaos1/products")
+public class ProductCatalogController {
+
+    private final ProductCatalogService catalogService;
+
+    public ProductCatalogController(ProductCatalogService catalogService) {
+        this.catalogService = catalogService;
+    }
+
+    // Endpoint for Brand role: Generic material bulk availability
+    @GetMapping("/generic-materials")
+    public ResponseEntity<List<GenericMaterialSummaryProjection>> getGenericMaterialSummaries() {
+        return ResponseEntity.ok(catalogService.getGenericMaterialSummaries());
+    }
+
+    // Endpoint for Brand role: Factory offers for a generic material name
+    @GetMapping("/factory-offers")
+    public ResponseEntity<List<FactoryProductDetailProjection>> getFactoryOffers(@RequestParam("productName") String productName) {
+        return ResponseEntity.ok(catalogService.getFactoryOffersForProduct(productName));
+    }
+
+    // Endpoint for Stockist role: Salt composition market exploration
+    @GetMapping("/salt-exploration")
+    public ResponseEntity<List<GenericSaltExplorationProjection>> exploreProductsBySaltComposition() {
+        return ResponseEntity.ok(catalogService.exploreProductsBySaltComposition());
+    }
+
+    // Endpoint for Stockist role: Brand comparison for clicked salt formulation
+    @GetMapping("/brand-comparison")
+    public ResponseEntity<List<BrandComparisonProjection>> compareBrands(
+            @RequestParam("saltComposition") String saltComposition,
+            @RequestParam("drugStrength") Short drugStrength,
+            @RequestParam("dosageForm") String dosageForm) {
+        return ResponseEntity.ok(catalogService.compareBrandsForFormulation(saltComposition, drugStrength, dosageForm));
+    }
+
+    // Endpoint for Checkout Verification: Dynamic stock check
+    @GetMapping("/{productId}/available-stock")
+    public ResponseEntity<Map<String, Object>> getAvailableStock(@PathVariable("productId") String productId) {
+        Long availableStock = catalogService.checkAvailableStock(productId);
+        return ResponseEntity.ok(Map.of(
+                "productId", productId,
+                "availableQuantity", availableStock
+        ));
+    }
+}

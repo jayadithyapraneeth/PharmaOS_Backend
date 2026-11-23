@@ -9,4 +9,6 @@ import java.util.List;
 public interface OrderHistoryRepository extends JpaRepository<OrderHistory, Integer> {
     List<OrderHistory> findByBuyer_Userid(Integer buyerId);
     List<OrderHistory> findByStatus(OrderStatus status);
+
+    List<OrderHistory> findByBuyer_UseridOrderByDateDesc(Integer buyerId);
 }
