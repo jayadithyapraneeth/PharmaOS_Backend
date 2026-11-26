@@ -51,7 +51,7 @@ public class ProductCatalogService {
 
     // Strategy 5: Dynamic available quantity lookup
     public Long checkAvailableStock(String productId) {
-        return Long.parseLong(stockViewRepository.findAvailableQuantityByProductId(productId).toString());
+        return stockViewRepository.findAvailableQuantityByProductId(productId).orElse(0L);
     }
 
     public Optional<BProductDetails> getBrandProductById(String productId) {

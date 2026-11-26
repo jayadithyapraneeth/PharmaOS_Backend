@@ -21,25 +21,25 @@ public class ProductCatalogController {
         this.catalogService = catalogService;
     }
 
-    // Endpoint for Brand role: Generic material bulk availability
+    // Endpoint for Brand role: Generic material bulk availability check
     @GetMapping("/generic-materials")
     public ResponseEntity<List<GenericMaterialSummaryProjection>> getGenericMaterialSummaries() {
         return ResponseEntity.ok(catalogService.getGenericMaterialSummaries());
     }
 
     // Endpoint for Brand role: Factory offers for a generic material name
-    @GetMapping("/factory-offers")
+    @GetMapping("/factory-offers")//or manufacturers offers
     public ResponseEntity<List<FactoryProductDetailProjection>> getFactoryOffers(@RequestParam("productName") String productName) {
         return ResponseEntity.ok(catalogService.getFactoryOffersForProduct(productName));
     }
 
-    // Endpoint for Stockist role: Salt composition market exploration
+    // Endpoint for Stockist role: Salt composition market exploration, not just product exploration, so it includes comparison between brands, drug strength, form, and total stock available
     @GetMapping("/salt-exploration")
     public ResponseEntity<List<GenericSaltExplorationProjection>> exploreProductsBySaltComposition() {
         return ResponseEntity.ok(catalogService.exploreProductsBySaltComposition());
     }
 
-    // Endpoint for Stockist role: Brand comparison for clicked salt formulation
+    // Endpoint for Stockist role: Brand comparison for clicked salt formulation (when a form and strength is selected for purchase-exploration, different brands will be compared with prices and stock availability)
     @GetMapping("/brand-comparison")
     public ResponseEntity<List<BrandComparisonProjection>> compareBrands(
             @RequestParam("saltComposition") String saltComposition,
@@ -49,7 +49,7 @@ public class ProductCatalogController {
     }
 
     // Endpoint for Checkout Verification: Dynamic stock check
-    @GetMapping("/{productId}/available-stock")
+    @GetMapping("/{productId}/available-stock")//this endpoint will be used by two roles: Stockist & Brand
     public ResponseEntity<Map<String, Object>> getAvailableStock(@PathVariable("productId") String productId) {
         Long availableStock = catalogService.checkAvailableStock(productId);
         return ResponseEntity.ok(Map.of(

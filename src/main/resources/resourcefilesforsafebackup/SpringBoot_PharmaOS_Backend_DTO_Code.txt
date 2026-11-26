@@ -1,0 +1,123 @@
+﻿### FILE: BProductDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+import java.math.BigDecimal;
+
+public record BProductDTO(
+        String productid,
+        String productname,
+        String brandname,
+        String saltcomposition,
+        Short drugstrength,
+        String dosageform,
+        String therapeuticcategory,
+        Integer manufacturerId,
+        BigDecimal unitprice,
+        Integer minorderquantity,
+        Integer availablequantity,
+        Boolean isavailable
+) { }
+
+### FILE: LoginDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+public record LoginDTO(
+        String userId,
+        String passwordHash,
+        String role
+){}
+
+### FILE: OrderRequestDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+import com.springboot.pharmaos.pharmaos_backend.entity.OrderItemStructure;
+import com.springboot.pharmaos.pharmaos_backend.entity.UserRole;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+public record OrderRequestDTO(
+        Integer buyerId,
+        UserRole sellerRole,
+        List<OrderItemStructure> items,
+        BigDecimal totalAmount
+) {
+}
+
+### FILE: StockRecordViewDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+public record StockRecordViewDTO(
+        String productId,
+        String productName,
+        String productSource,
+        Long aggregateQuantity
+) {
+}
+
+### FILE: UserDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+import com.springboot.pharmaos.pharmaos_backend.entity.UserRole;
+
+public record UserDTO(
+        Integer userid,
+        String fullname,
+        String emailid,
+        String phoneno,
+
+        UserRole role,
+
+        String accountstatus
+){}
+
+### FILE: BrandComparisonProjection.java
+package com.springboot.pharmaos.pharmaos_backend.dto.projection;
+
+import java.math.BigDecimal;
+
+public interface BrandComparisonProjection {
+    String getProductId();
+    String getBrandName();
+    String getManufacturingCompany();
+    BigDecimal getUnitPrice();
+    Integer getMinOrderQuantity();
+    Long getBrandSpecificStock();
+    String getSchemeDetails();
+}
+
+### FILE: FactoryProductDetailProjection.java
+package com.springboot.pharmaos.pharmaos_backend.dto.projection;
+
+import java.math.BigDecimal;
+
+public interface FactoryProductDetailProjection {
+    String getProductId();
+    String getFactoryCompanyName();
+    BigDecimal getUnitPrice();
+    Long getFactoryAvailableStock();
+}
+
+### FILE: GenericMaterialSummaryProjection.java
+package com.springboot.pharmaos.pharmaos_backend.dto.projection;
+
+public interface GenericMaterialSummaryProjection {
+    String getGenericMaterial();
+    Long getTotalBulkAvailable();
+    Long getCompetingFactories();//returns number of manufacturers/factories supplying the specific composition found by the generic medicine name given by the government
+}
+
+### FILE: GenericSaltExplorationProjection.java
+package com.springboot.pharmaos.pharmaos_backend.dto.projection;
+
+import java.math.BigDecimal;
+
+public interface GenericSaltExplorationProjection {
+    String getGenericSalt();
+    Short getDrugStrength();
+    String getDosageForm();
+    Long getTotalAvailableBrands();
+    BigDecimal getStartingPrice();
+    Long getTotalFormulationStock();
+}
+

@@ -1,0 +1,184 @@
+﻿### FILE: OrderController.java
+package com.springboot.pharmaos.pharmaos_backend.controller;
+
+import com.springboot.pharmaos.pharmaos_backend.dto.OrderRequestDTO;
+import com.springboot.pharmaos.pharmaos_backend.entity.OrderHistory;
+import com.springboot.pharmaos.pharmaos_backend.entity.OrderStatus;
+import com.springboot.pharmaos.pharmaos_backend.service.OrderService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/pharmaos1/orders")
+public class OrderController {
+
+    private final OrderService orderService;
+
+    public OrderController(OrderService orderService) {
+        this.orderService = orderService;
+    }
+
+    // Post order statelessly from Android client
+    @PostMapping
+    public ResponseEntity<OrderHistory> placeOrder(@RequestBody OrderRequestDTO orderDTO) {
+        OrderHistory newOrder = orderService.placeOrder(orderDTO);
+        if(newOrder == null){
+            return ResponseEntity.status(404).body(null);
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(newOrder);
+    }
+
+    // Retrieve order details by ID
+    @GetMapping("/{orderId}")
+    public ResponseEntity<OrderHistory> getOrderById(@PathVariable("orderId") Integer orderId) {
+        return ResponseEntity.ok(orderService.getOrderById(orderId));
+    }
+
+    // Retrieve order history for a specific Stockist/Buyer
+    @GetMapping("/buyer/{buyerId}")
+    public ResponseEntity<List<OrderHistory>> getOrderHistoryForBuyer(@PathVariable("buyerId") Integer buyerId) {
+        return ResponseEntity.ok(orderService.getOrderHistoryForBuyer(buyerId));
+    }
+
+    // Update order status (Admin / Seller action)
+    @PatchMapping("/{orderId}/status")//it is for partial updates
+    public ResponseEntity<OrderHistory> updateOrderStatus(
+            @PathVariable("orderId") Integer orderId,
+            @RequestParam("status") OrderStatus status) {
+        return ResponseEntity.ok(orderService.updateOrderStatus(orderId, status));
+    }
+}
+
+### FILE: ProductCatalogController.java
+package com.springboot.pharmaos.pharmaos_backend.controller;
+
+import com.springboot.pharmaos.pharmaos_backend.dto.projection.BrandComparisonProjection;
+import com.springboot.pharmaos.pharmaos_backend.dto.projection.FactoryProductDetailProjection;
+import com.springboot.pharmaos.pharmaos_backend.dto.projection.GenericMaterialSummaryProjection;
+import com.springboot.pharmaos.pharmaos_backend.dto.projection.GenericSaltExplorationProjection;
+import com.springboot.pharmaos.pharmaos_backend.service.ProductCatalogService;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/pharmaos1/products")
+public class ProductCatalogController {
+
+    private final ProductCatalogService catalogService;
+
+    public ProductCatalogController(ProductCatalogService catalogService) {
+        this.catalogService = catalogService;
+    }
+
+    // Endpoint for Brand role: Generic material bulk availability check
+    @GetMapping("/generic-materials")
+    public ResponseEntity<List<GenericMaterialSummaryProjection>> getGenericMaterialSummaries() {
+        return ResponseEntity.ok(catalogService.getGenericMaterialSummaries());
+    }
+
+    // Endpoint for Brand role: Factory offers for a generic material name
+    @GetMapping("/factory-offers")//or manufacturers offers
+    public ResponseEntity<List<FactoryProductDetailProjection>> getFactoryOffers(@RequestParam("productName") String productName) {
+        return ResponseEntity.ok(catalogService.getFactoryOffersForProduct(productName));
+    }
+
+    // Endpoint for Stockist role: Salt composition market exploration, not just product exploration, so it includes comparison between brands, drug strength, form, and total stock available
+    @GetMapping("/salt-exploration")
+    public ResponseEntity<List<GenericSaltExplorationProjection>> exploreProductsBySaltComposition() {
+        return ResponseEntity.ok(catalogService.exploreProductsBySaltComposition());
+    }
+
+    // Endpoint for Stockist role: Brand comparison for clicked salt formulation (when a form and strength is selected for purchase-exploration, different brands will be compared with prices and stock availability)
+    @GetMapping("/brand-comparison")
+    public ResponseEntity<List<BrandComparisonProjection>> compareBrands(
+            @RequestParam("saltComposition") String saltComposition,
+            @RequestParam("drugStrength") Short drugStrength,
+            @RequestParam("dosageForm") String dosageForm) {
+        return ResponseEntity.ok(catalogService.compareBrandsForFormulation(saltComposition, drugStrength, dosageForm));
+    }
+
+    // Endpoint for Checkout Verification: Dynamic stock check
+    @GetMapping("/{productId}/available-stock")//this endpoint will be used by two roles: Stockist & Brand
+    public ResponseEntity<Map<String, Object>> getAvailableStock(@PathVariable("productId") String productId) {
+        Long availableStock = catalogService.checkAvailableStock(productId);
+        return ResponseEntity.ok(Map.of(
+                "productId", productId,
+                "availableQuantity", availableStock
+        ));
+    }
+}
+
+### FILE: UserController.java
+package com.springboot.pharmaos.pharmaos_backend.controller;
+
+import com.springboot.pharmaos.pharmaos_backend.dto.LoginDTO;
+import com.springboot.pharmaos.pharmaos_backend.dto.UserDTO;
+import com.springboot.pharmaos.pharmaos_backend.entity.DocumentVerificationStatus;
+import com.springboot.pharmaos.pharmaos_backend.entity.UserDetails;
+import com.springboot.pharmaos.pharmaos_backend.entity.UserRole;
+import com.springboot.pharmaos.pharmaos_backend.service.UserService;
+import org.apache.catalina.User;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/pharmaos1/users")
+public class UserController {
+
+    private final UserService userService;
+
+    public UserController(UserService userService) {
+        this.userService = userService;
+    }
+
+    @GetMapping("/profile/{userId}")//later on, we just receive the temporary auth token only, not the credentials
+    public ResponseEntity<UserDTO> getUserProfile(@RequestBody LoginDTO loginDTO) {//currently we are not hashing the password, it is a later implementation
+
+        if(userService.authenticateUser(loginDTO)){//the token will be authenticated
+            return userService.getUserProfile(Integer.parseInt(loginDTO.userId()))//currently the userID is formatted as integer, later on ot will be changed to a templated string
+                    .map(ResponseEntity::ok)
+                    .orElseGet(() -> ResponseEntity.notFound().build());
+        }else{
+            return ResponseEntity.status(404).body(null);//since the status is not OK, the app won't try to fetch info from the null value
+        }
+    }
+
+    @PostMapping("/register")
+    public ResponseEntity<UserDetails> registerUser(@RequestBody UserDetails userDetails) {
+        UserDetails registeredUser = userService.registerUser(userDetails);
+        return ResponseEntity.status(HttpStatus.CREATED).body(registeredUser);
+    }
+
+    //based on the role of the user, only few documents will be available for review, remaining will be NULL
+    //because it is better to have three different methods, than a single method with three if statements.
+    @PostMapping("/msubmitdocuments")
+    public ResponseEntity<DocumentVerificationStatus> mSubmitLegalDocuments(@RequestBody LegalDocumentVerification documents){//manufacturer
+        return userService.verifyLegalDocumentsM(documents);
+    }
+
+    @PostMapping("/bsubmitdocuments")
+    public ResponseEntity<DocumentVerificationStatus> bSubmitLegalDocuments(@RequestBody LegalDocumentVerification documents){
+        return userService.verifyLegalDocumentsB(documents);
+    }
+
+    @PostMapping("/ssubmitdocuments")
+    public ResponseEntity<DocumentVerificationStatus> sSubmitLegalDocuments(@RequestBody LegalDocumentVerification documents){
+        return userService.verifyLegalDocumentsS(documents);
+    }
+
+    @GetMapping("/trackDocumentVerification/{role}")
+    public ResponseEntity<DocumentVerificationStatus> getDocumentVerificationStatus(@PathVariable UserRole role){//token check will be done automatically in the background
+        //userId will be fetched from the JWT
+        String userId = "userID";
+        return userService.trackDocumentVerificationProgress(userId);
+    }
+
+}
+

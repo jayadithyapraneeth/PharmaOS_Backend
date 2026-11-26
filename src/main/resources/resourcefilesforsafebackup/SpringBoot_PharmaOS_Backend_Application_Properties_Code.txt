@@ -1,0 +1,3 @@
+﻿### FILE: application.properties
+spring.application.name=PharmaOS_Backend
+

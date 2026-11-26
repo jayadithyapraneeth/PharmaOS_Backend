@@ -5,9 +5,9 @@ import com.springboot.pharmaos.pharmaos_backend.entity.OrderHistory;
 import com.springboot.pharmaos.pharmaos_backend.entity.OrderItemStructure;
 import com.springboot.pharmaos.pharmaos_backend.entity.OrderStatus;
 import com.springboot.pharmaos.pharmaos_backend.entity.UserDetails;
-import com.springboot.pharmaos.pharmaos_backend.repository.DynamicStockRecordViewRepository;
+import com.springboot.pharmaos.pharmaos_backend.repository.DynamicStockRecordRepository;
 import com.springboot.pharmaos.pharmaos_backend.repository.OrderHistoryRepository;
-import com.springboot.pharmaos.pharmaos_backend.repository.UserDetailsRepository;
+import com.springboot.pharmaos.pharmaos_backend.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,23 +19,23 @@ import java.util.List;
 public class OrderService {
 
     private final OrderHistoryRepository orderHistoryRepository;
-    private final UserDetailsRepository userDetailsRepository;
-    private final DynamicStockRecordViewRepository stockViewRepository;
+    private final UserRepository UserRepository;
+    private final DynamicStockRecordRepository stockViewRepository;
 
     public OrderService(OrderHistoryRepository orderHistoryRepository,
-                        UserDetailsRepository userDetailsRepository,
-                        DynamicStockRecordViewRepository stockViewRepository) {
+                        UserRepository UserRepository,
+                        DynamicStockRecordRepository stockViewRepository) {
         this.orderHistoryRepository = orderHistoryRepository;
-        this.userDetailsRepository = userDetailsRepository;
+        this.UserRepository = UserRepository;
         this.stockViewRepository = stockViewRepository;
     }
 
-    public OrderHistory placeOrder(OrderRequestDTO orderDTO) {
+    public OrderHistory placeOrder(OrderRequestDTO orderDTO) throws IllegalArgumentException, IllegalStateException{
         // 1. Validate Buyer existence
-        UserDetails buyer = userDetailsRepository.findById(orderDTO.buyerId())
+        UserDetails buyer = UserRepository.findById(orderDTO.buyerId())
                 .orElseThrow(() -> new IllegalArgumentException("Buyer not found with ID: " + orderDTO.buyerId()));
 
-        // 2. Validate Items and Dynamic Stock Availability
+        // 2. Validate Items
         if (orderDTO.items() == null || orderDTO.items().isEmpty()) {
             throw new IllegalArgumentException("Order must contain at least one item.");
         }

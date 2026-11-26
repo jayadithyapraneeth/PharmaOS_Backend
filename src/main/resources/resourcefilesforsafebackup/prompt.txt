@@ -1,0 +1,3 @@
+##Should be executed from the src folder
+
+C:\Users\Lenovo\IdeaProjects\PharmaOS_Backend\src\main\resources\resourcefilesforsafebackup\PharmaOS_Backend-SpringBoot_ProjectFiles_Extractions.ps1 -OutDir "C:\Users\Lenovo\IdeaProjects\PharmaOS_Backend\src\main\resources\resourcefilesforsafebackup\"

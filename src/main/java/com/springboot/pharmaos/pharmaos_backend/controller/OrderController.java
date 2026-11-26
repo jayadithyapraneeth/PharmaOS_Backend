@@ -23,8 +23,11 @@ public class OrderController {
     // Post order statelessly from Android client
     @PostMapping
     public ResponseEntity<OrderHistory> placeOrder(@RequestBody OrderRequestDTO orderDTO) {
-        OrderHistory createdOrder = orderService.placeOrder(orderDTO);
-        return ResponseEntity.status(HttpStatus.CREATED).body(createdOrder);
+        OrderHistory newOrder = orderService.placeOrder(orderDTO);
+        if(newOrder == null){
+            return ResponseEntity.status(404).body(null);
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(newOrder);
     }
 
     // Retrieve order details by ID
@@ -40,7 +43,7 @@ public class OrderController {
     }
 
     // Update order status (Admin / Seller action)
-    @PatchMapping("/{orderId}/status")
+    @PatchMapping("/{orderId}/status")//it is for partial updates
     public ResponseEntity<OrderHistory> updateOrderStatus(
             @PathVariable("orderId") Integer orderId,
             @RequestParam("status") OrderStatus status) {

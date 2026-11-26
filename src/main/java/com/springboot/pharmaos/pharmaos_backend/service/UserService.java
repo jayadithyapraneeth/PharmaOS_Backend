@@ -2,7 +2,7 @@ package com.springboot.pharmaos.pharmaos_backend.service;
 
 import com.springboot.pharmaos.pharmaos_backend.dto.UserDTO;
 import com.springboot.pharmaos.pharmaos_backend.entity.UserDetails;
-import com.springboot.pharmaos.pharmaos_backend.repository.UserDetailsRepository;
+import com.springboot.pharmaos.pharmaos_backend.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,9 +12,9 @@ import java.util.Optional;
 @Transactional(readOnly = true)
 public class UserService {
 
-    private final UserDetailsRepository userRepository;
+    private final UserRepository userRepository;
 
-    public UserService(UserDetailsRepository userRepository) {
+    public UserService(UserRepository userRepository) {
         this.userRepository = userRepository;
     }
 
@@ -35,6 +35,7 @@ public class UserService {
         if (userRepository.findByPhoneno(userDetails.getPhoneno()).isPresent()) {
             throw new IllegalArgumentException("Phone number already registered: " + userDetails.getPhoneno());
         }
-        return userRepository.save(userDetails);
+        //return userRepository.save(userDetails);//it returns the saved entity or row
+        return userRepository.saveAndFlush(userDetails);//as we are currently not maintaining a temporary transactions table, we are flushing the changes immediately.
     }
 }

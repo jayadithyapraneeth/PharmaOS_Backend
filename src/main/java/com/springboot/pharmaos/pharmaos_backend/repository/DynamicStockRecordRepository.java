@@ -5,7 +5,7 @@ import com.springboot.pharmaos.pharmaos_backend.dto.projection.FactoryProductDet
 import com.springboot.pharmaos.pharmaos_backend.dto.projection.GenericMaterialSummaryProjection;
 import com.springboot.pharmaos.pharmaos_backend.dto.projection.GenericSaltExplorationProjection;
 import com.springboot.pharmaos.pharmaos_backend.entity.DynamicStockRecordView;
-import org.hibernate.internal.util.Optional;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
