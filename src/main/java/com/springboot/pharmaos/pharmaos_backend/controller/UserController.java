@@ -6,7 +6,6 @@ import com.springboot.pharmaos.pharmaos_backend.entity.DocumentVerificationStatu
 import com.springboot.pharmaos.pharmaos_backend.entity.UserDetails;
 import com.springboot.pharmaos.pharmaos_backend.entity.UserRole;
 import com.springboot.pharmaos.pharmaos_backend.service.UserService;
-import org.apache.catalina.User;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -21,9 +20,18 @@ public class UserController {
         this.userService = userService;
     }
 
+    @PostMapping("/login")
+    public ResponseEntity<UserDTO> login(@RequestBody LoginDTO loginDTO) {
+        if (userService.authenticateUser(loginDTO)) {
+            return userService.getUserProfile(Integer.parseInt(loginDTO.userId()))
+                    .map(ResponseEntity::ok)
+                    .orElseGet(() -> ResponseEntity.notFound().build());
+        }
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+
     @GetMapping("/profile/{userId}")//later on, we just receive the temporary auth token only, not the credentials
     public ResponseEntity<UserDTO> getUserProfile(@RequestBody LoginDTO loginDTO) {//currently we are not hashing the password, it is a later implementation
-
         if(userService.authenticateUser(loginDTO)){//the token will be authenticated
             return userService.getUserProfile(Integer.parseInt(loginDTO.userId()))//currently the userID is formatted as integer, later on ot will be changed to a templated string
                     .map(ResponseEntity::ok)
@@ -38,6 +46,21 @@ public class UserController {
         UserDetails registeredUser = userService.registerUser(userDetails);
         return ResponseEntity.status(HttpStatus.CREATED).body(registeredUser);
     }
+
+    @PatchMapping("/profile/{userId}")
+    public ResponseEntity<UserDetails> updateUserProfile(@PathVariable("userId") String userId, @RequestBody UserDetails updatedInfo) {
+        return ResponseEntity.ok(userService.updateUserProfile(Integer.parseInt(userId), updatedInfo));//after transforming userId to formatted string, we will skip converting it to integer
+    }
+
+    @PostMapping("/password-reset")
+    public ResponseEntity<String> passwordReset(@RequestBody PasswordResetRequestDTO resetRequest) {
+        boolean success = userService.resetPassword(resetRequest);
+        if (success) {
+            return ResponseEntity.ok("Password reset successfully.");
+        }
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid credentials or email.");
+    }
+
 
     //based on the role of the user, only few documents will be available for review, remaining will be NULL
     //because it is better to have three different methods, than a single method with three if statements.

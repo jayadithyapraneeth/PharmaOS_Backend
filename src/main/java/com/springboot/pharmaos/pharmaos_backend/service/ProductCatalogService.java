@@ -21,9 +21,7 @@ public class ProductCatalogService {
     private final BProductRepository bProductRepository;
     private final MProductRepository mProductRepository;
 
-    public ProductCatalogService(DynamicStockRecordRepository stockViewRepository,
-                                 BProductRepository bProductRepository,
-                                 MProductRepository mProductRepository) {
+    public ProductCatalogService(DynamicStockRecordRepository stockViewRepository, BProductRepository bProductRepository, MProductRepository mProductRepository) {
         this.stockViewRepository = stockViewRepository;
         this.bProductRepository = bProductRepository;
         this.mProductRepository = mProductRepository;
@@ -61,4 +59,7 @@ public class ProductCatalogService {
     public Optional<MProductDetails> getManufacturerProductById(String productId) {
         return mProductRepository.findById(productId);
     }
+
+
+
 }

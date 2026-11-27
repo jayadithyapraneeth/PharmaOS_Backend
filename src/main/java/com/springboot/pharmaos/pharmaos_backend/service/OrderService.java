@@ -42,7 +42,7 @@ public class OrderService {
 
         BigDecimal calculatedTotal = BigDecimal.ZERO;
 
-        for (OrderItemStructure item : orderDTO.items()) {
+        for (OrderItemStructure item : orderDTO.items()) { //if any of the product is not available, then the order cannot be placed successfully
             if (item.getQuantity() == null || item.getQuantity() <= 0) {
                 throw new IllegalArgumentException("Quantity must be greater than zero for product: " + item.getProductid());
             }
@@ -63,7 +63,7 @@ public class OrderService {
         order.setSellerrole(orderDTO.sellerRole());
         order.setOrderitems(orderDTO.items());
         order.setTotalamount(calculatedTotal);
-        order.setStatus(OrderStatus.PENDING);
+        order.setStatus(OrderStatus.PENDING);//the status will be updated with POST requests from the logistics team
 
         // Database trigger 'process_order_validation_routing' executes BEFORE INSERT automatically
         return orderHistoryRepository.save(order);

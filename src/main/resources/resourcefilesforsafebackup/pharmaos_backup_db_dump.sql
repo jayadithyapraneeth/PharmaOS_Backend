@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict xM85ohgKshCrSDuyvl04TZNqvh5LfaJ9iTzg3MeHGiGBdDgzd7S2i2wIykYxUgN
+\restrict TGObl0vD5uq68MqDfvrvp9YmQdhgMtYfEcm6SRZ0uZwmhJZxowRJiujsbSsBxyA
 
 -- Dumped from database version 18.4
 -- Dumped by pg_dump version 18.4
@@ -381,6 +381,45 @@ ALTER SEQUENCE public.orders_orderid_seq OWNED BY public.orderhistory.orderid;
 
 
 --
+-- Name: refresh_tokens; Type: TABLE; Schema: public; Owner: jayadithyapraneeth
+--
+
+CREATE TABLE public.refresh_tokens (
+    token_id integer NOT NULL,
+    user_id integer NOT NULL,
+    token_hash character varying(64) NOT NULL,
+    device_info character varying(255),
+    is_revoked boolean DEFAULT false,
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
+);
+
+
+ALTER TABLE public.refresh_tokens OWNER TO jayadithyapraneeth;
+
+--
+-- Name: refresh_tokens_token_id_seq; Type: SEQUENCE; Schema: public; Owner: jayadithyapraneeth
+--
+
+CREATE SEQUENCE public.refresh_tokens_token_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.refresh_tokens_token_id_seq OWNER TO jayadithyapraneeth;
+
+--
+-- Name: refresh_tokens_token_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: jayadithyapraneeth
+--
+
+ALTER SEQUENCE public.refresh_tokens_token_id_seq OWNED BY public.refresh_tokens.token_id;
+
+
+--
 -- Name: returnedorders_return_order_id_seq; Type: SEQUENCE; Schema: public; Owner: jayadithyapraneeth
 --
 
@@ -415,7 +454,10 @@ CREATE TABLE public.userdetails (
     role public.userrole NOT NULL,
     accountstatus character varying(50) DEFAULT 'ACTIVE'::character varying,
     createdat timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+    documentverificationstatus character varying(20) DEFAULT 'PENDING'::character varying,
+    licensenumber character varying(100),
+    document_url text
 );
 
 
@@ -458,6 +500,13 @@ ALTER TABLE ONLY public.orderhistory ALTER COLUMN orderid SET DEFAULT nextval('p
 
 
 --
+-- Name: refresh_tokens token_id; Type: DEFAULT; Schema: public; Owner: jayadithyapraneeth
+--
+
+ALTER TABLE ONLY public.refresh_tokens ALTER COLUMN token_id SET DEFAULT nextval('public.refresh_tokens_token_id_seq'::regclass);
+
+
+--
 -- Name: returnedorders return_order_id; Type: DEFAULT; Schema: public; Owner: jayadithyapraneeth
 --
 
@@ -469,82 +518,6 @@ ALTER TABLE ONLY public.returnedorders ALTER COLUMN return_order_id SET DEFAULT 
 --
 
 ALTER TABLE ONLY public.userdetails ALTER COLUMN userid SET DEFAULT nextval('public.userdetails_userid_seq'::regclass);
-
-
---
--- Data for Name: batchdetails; Type: TABLE DATA; Schema: public; Owner: jayadithyapraneeth
---
-
-COPY public.batchdetails (supplierid, supplierrole, productid, batchnumber, expirydate, recordedquantity, manufacturerid, unregisteredmanufacturername, createdat, updatedat) FROM stdin;
-\.
-
-
---
--- Data for Name: bproductdetails; Type: TABLE DATA; Schema: public; Owner: jayadithyapraneeth
---
-
-COPY public.bproductdetails (productid, productname, brandname, saltcomposition, drugstrength, dosageform, therapeuticcategory, manufacturerid, productlogourl, unitprice, minorderquantity, schemedetails, availablequantity, isavailable, createdat, updatedat) FROM stdin;
-\.
-
-
---
--- Data for Name: mproductdetails; Type: TABLE DATA; Schema: public; Owner: jayadithyapraneeth
---
-
-COPY public.mproductdetails (productid, manufacturerid, productname, casnumber, drugstrength, dosageform, chemicalgrade, puritypercentage, unitprice, minorderquantity, availablequantity, availabilitystatus, leadtimedays, regulatorycertificates, createdat, updatedat) FROM stdin;
-\.
-
-
---
--- Data for Name: orderhistory; Type: TABLE DATA; Schema: public; Owner: jayadithyapraneeth
---
-
-COPY public.orderhistory (orderid, buyerid, date, status, orderitems, totalamount, updatedat, sellerrole) FROM stdin;
-\.
-
-
---
--- Data for Name: returnedorders; Type: TABLE DATA; Schema: public; Owner: jayadithyapraneeth
---
-
-COPY public.returnedorders (return_order_id, orderid, buyerid, sellerid, returneditems, reason, status, createdat, updatedat) FROM stdin;
-\.
-
-
---
--- Data for Name: userdetails; Type: TABLE DATA; Schema: public; Owner: jayadithyapraneeth
---
-
-COPY public.userdetails (userid, fullname, emailid, password_hash, phoneno, role, accountstatus, createdat, updated_at) FROM stdin;
-\.
-
-
---
--- Name: bproductdetails_productid_seq; Type: SEQUENCE SET; Schema: public; Owner: jayadithyapraneeth
---
-
-SELECT pg_catalog.setval('public.bproductdetails_productid_seq', 1, false);
-
-
---
--- Name: orders_orderid_seq; Type: SEQUENCE SET; Schema: public; Owner: jayadithyapraneeth
---
-
-SELECT pg_catalog.setval('public.orders_orderid_seq', 1, false);
-
-
---
--- Name: returnedorders_return_order_id_seq; Type: SEQUENCE SET; Schema: public; Owner: jayadithyapraneeth
---
-
-SELECT pg_catalog.setval('public.returnedorders_return_order_id_seq', 1, false);
-
-
---
--- Name: userdetails_userid_seq; Type: SEQUENCE SET; Schema: public; Owner: jayadithyapraneeth
---
-
-SELECT pg_catalog.setval('public.userdetails_userid_seq', 1, false);
 
 
 --
@@ -577,6 +550,22 @@ ALTER TABLE ONLY public.mproductdetails
 
 ALTER TABLE ONLY public.orderhistory
     ADD CONSTRAINT orders_pkey PRIMARY KEY (orderid);
+
+
+--
+-- Name: refresh_tokens refresh_tokens_pkey; Type: CONSTRAINT; Schema: public; Owner: jayadithyapraneeth
+--
+
+ALTER TABLE ONLY public.refresh_tokens
+    ADD CONSTRAINT refresh_tokens_pkey PRIMARY KEY (token_id);
+
+
+--
+-- Name: refresh_tokens refresh_tokens_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: jayadithyapraneeth
+--
+
+ALTER TABLE ONLY public.refresh_tokens
+    ADD CONSTRAINT refresh_tokens_token_hash_key UNIQUE (token_hash);
 
 
 --
@@ -659,6 +648,14 @@ ALTER TABLE ONLY public.orderhistory
 
 
 --
+-- Name: refresh_tokens refresh_tokens_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: jayadithyapraneeth
+--
+
+ALTER TABLE ONLY public.refresh_tokens
+    ADD CONSTRAINT refresh_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.userdetails(userid) ON DELETE CASCADE;
+
+
+--
 -- Name: returnedorders returnedorders_buyerid_fkey; Type: FK CONSTRAINT; Schema: public; Owner: jayadithyapraneeth
 --
 
@@ -686,5 +683,5 @@ ALTER TABLE ONLY public.returnedorders
 -- PostgreSQL database dump complete
 --
 
-\unrestrict xM85ohgKshCrSDuyvl04TZNqvh5LfaJ9iTzg3MeHGiGBdDgzd7S2i2wIykYxUgN
+\unrestrict TGObl0vD5uq68MqDfvrvp9YmQdhgMtYfEcm6SRZ0uZwmhJZxowRJiujsbSsBxyA
 

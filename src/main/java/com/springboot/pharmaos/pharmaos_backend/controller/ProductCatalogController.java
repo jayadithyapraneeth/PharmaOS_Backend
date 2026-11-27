@@ -4,7 +4,10 @@ import com.springboot.pharmaos.pharmaos_backend.dto.projection.BrandComparisonPr
 import com.springboot.pharmaos.pharmaos_backend.dto.projection.FactoryProductDetailProjection;
 import com.springboot.pharmaos.pharmaos_backend.dto.projection.GenericMaterialSummaryProjection;
 import com.springboot.pharmaos.pharmaos_backend.dto.projection.GenericSaltExplorationProjection;
+import com.springboot.pharmaos.pharmaos_backend.entity.BProductDetails;
+import com.springboot.pharmaos.pharmaos_backend.entity.MProductDetails;
 import com.springboot.pharmaos.pharmaos_backend.service.ProductCatalogService;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -57,4 +60,19 @@ public class ProductCatalogController {
                 "availableQuantity", availableStock
         ));
     }
+
+    //Add/Update Brand Products
+    @PostMapping("/brand/offers")
+    public ResponseEntity<BProductDetails> addOrUpdateBrandOffer(@RequestBody BProductDetails bProduct) {
+        BProductDetails savedProduct = catalogService.saveOrUpdateBrandProduct(bProduct);
+        return ResponseEntity.status(HttpStatus.CREATED).body(savedProduct);
+    }
+
+    //Add/Update Manufacturer Products
+    @PostMapping("/manufacturer/offers")
+    public ResponseEntity<MProductDetails> addOrUpdateManufacturerOffer(@RequestBody MProductDetails mProduct) {
+        MProductDetails savedProduct = catalogService.saveOrUpdateManufacturerProduct(mProduct);
+        return ResponseEntity.status(HttpStatus.CREATED).body(savedProduct);
+    }
+
 }
