@@ -48,6 +48,15 @@ public class ReturnedOrders {
     public OrderHistory getOrder() { return order; }
     public void setOrder(OrderHistory order) { this.order = order; }
 
+    public UserDetails getBuyer() { return buyer; }
+    public void setBuyer(UserDetails buyer) { this.buyer = buyer; }
+
+    public UserDetails getSeller() { return seller; }
+    public void setSeller(UserDetails seller) { this.seller = seller; }
+
+    public List<OrderItemStructure> getReturneditems() { return returneditems; }
+    public void setReturneditems(List<OrderItemStructure> returneditems) { this.returneditems = returneditems; }
+
     public String getReason() { return reason; }
     public void setReason(String reason) { this.reason = reason; }
 

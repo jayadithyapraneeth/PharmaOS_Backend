@@ -7,45 +7,63 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import java.util.List;
 
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
     @Bean
-    public PasswordEncoder passwordEncoder(){
+    public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        http.csrf(csrf -> csrf.disable()).authorizeHttpRequests(auth ->
-                        auth.requestMatchers("/",//this line points to the root folder URL = "/", an index.html inside the static folder is required or a @Controller class with a @GetMapping("/") method should return the index.html file
-                                        "/*.html",//this line points to static folder and accepts the .html files
-                                        "/*.js",//this line points to static folder and accepts the .js files
-                                        "/*.css",//this line points to static folder and accepts the .css files
-                                        "/*.jpeg", "/*.jpg", "/*.png",
-                                        "/css/*.css",//this line points to /css folder and accepts all .css the files in it
-                                        "/js/*.js",//this line points to /js folder and accepts all the .js files in it
-                                        //using "/image/**" along with format specification is redundant
-                                        "/images/**",//this line points to /images folder and accepts all the files in it including any subfolders
-                                        "/images/*.jpeg",//this line points to /images folder and accepts only the .jpeg files in it
-                                        "/images/*.png",//this line points to /images folder and accepts only the .png files in it including
-                                        "/images/*.jpg"//this line points to /images folder and accepts only the .jpg files in it
-                                ).permitAll()// it allows the browser to pull ANY HTML, CSS, or JS file from the static folder
-                                .requestMatchers(
-                                        "/api/auth/**",
-                                        "/api/registration/**",
-                                        "/api/products/**",
-                                        "/api/user/**",
-                                        "/api/orders/**"
-                                ).permitAll()
+        http
+                .csrf(csrf -> csrf.disable())
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(
+                                "/",
+                                "/error",
+                                "/*.html",
+                                "/*.js",
+                                "/*.css",
+                                "/*.jpeg", "/*.jpg", "/*.png",
+                                "/css/**",
+                                "/js/**",
+                                "/images/**"
+                        ).permitAll()
+                        .requestMatchers(
+                                "/api/pharmaos1/**",
+                                "/api/auth/**",
+                                "/api/registration/**",
+                                "/api/products/**",
+                                "/api/user/**",
+                                "/api/orders/**"
+                        ).permitAll()
                         .anyRequest().authenticated()
                 );
-                //.formLogin(form -> form.permitAll());
 
         return http.build();
     }
 
-}
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration configuration = new CorsConfiguration();
+        configuration.setAllowedOriginPatterns(List.of("*"));
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of("*"));
+        configuration.setAllowCredentials(true);
 
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", configuration);
+        return source;
+    }
+
+}

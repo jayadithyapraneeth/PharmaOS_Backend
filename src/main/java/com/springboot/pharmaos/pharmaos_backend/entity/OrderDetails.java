@@ -4,7 +4,7 @@ package com.springboot.pharmaos.pharmaos_backend.entity;
 import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
-import org.springframework.data.annotation.Id;
+//import org.springframework.data.annotation.Id;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;

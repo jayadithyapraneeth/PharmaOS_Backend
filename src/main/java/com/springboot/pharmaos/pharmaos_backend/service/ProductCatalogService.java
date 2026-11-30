@@ -60,6 +60,13 @@ public class ProductCatalogService {
         return mProductRepository.findById(productId);
     }
 
+    @Transactional
+    public BProductDetails saveOrUpdateBrandProduct(BProductDetails bProduct) {
+        return bProductRepository.save(bProduct);
+    }
 
-
+    @Transactional
+    public MProductDetails saveOrUpdateManufacturerProduct(MProductDetails mProduct) {
+        return mProductRepository.save(mProduct);
+    }
 }
