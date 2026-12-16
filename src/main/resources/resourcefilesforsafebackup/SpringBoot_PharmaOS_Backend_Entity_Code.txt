@@ -1,19 +1,24 @@
 ﻿### FILE: BatchDetails.java
 package com.springboot.pharmaos.pharmaos_backend.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
 @Entity
 @Table(name = "batchdetails")
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "passwordHash"})
 public class BatchDetails {
     @EmbeddedId
     private BatchDetailsId id;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "supplierrole", nullable = false)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     private UserRole supplierrole;
 
     @Column(name = "expirydate", nullable = false)
@@ -48,6 +53,21 @@ public class BatchDetails {
     public UserDetails getManufacturer() { return manufacturer; }
     public void setManufacturer(UserDetails manufacturer) { this.manufacturer = manufacturer; }
 
+    public OffsetDateTime getCreatedat() {
+        return createdat;
+    }
+
+    public void setCreatedat(OffsetDateTime createdat) {
+        this.createdat = createdat;
+    }
+
+    public OffsetDateTime getUpdatedat() {
+        return updatedat;
+    }
+
+    public void setUpdatedat(OffsetDateTime updatedat) {
+        this.updatedat = updatedat;
+    }
 }
 
 ### FILE: BatchDetailsId.java
@@ -60,14 +80,14 @@ import java.util.Objects;
 @Embeddable
 public class BatchDetailsId {//this is a composite primary key
 
-    private Integer supplierid;
+    private String supplierid;//it is the sellerid
     private String productid;
     private String batchnumber;
     private String unregisteredmanufacturername;
 
     public BatchDetailsId() {}
 
-    public BatchDetailsId(Integer supplierid, String productid, String batchnumber, String unregisteredmanufacturername) {
+    public BatchDetailsId(String supplierid, String productid, String batchnumber, String unregisteredmanufacturername) {
         this.supplierid = supplierid;
         this.productid = productid;
         this.batchnumber = batchnumber;
@@ -75,8 +95,8 @@ public class BatchDetailsId {//this is a composite primary key
     }
 
     // Getters, Setters, equals(), and hashCode()
-    public Integer getSupplierid() { return supplierid; }
-    public void setSupplierid(Integer supplierid) { this.supplierid = supplierid; }
+    public String getSupplierid() { return supplierid; }
+    public void setSupplierid(String supplierid) { this.supplierid = supplierid; }
 
     public String getProductid() { return productid; }
     public void setProductid(String productid) { this.productid = productid; }
@@ -107,6 +127,7 @@ public class BatchDetailsId {//this is a composite primary key
 ### FILE: BProductDetails.java
 package com.springboot.pharmaos.pharmaos_backend.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 
 import java.math.BigDecimal;
@@ -114,10 +135,16 @@ import java.time.OffsetDateTime;
 
 @Entity
 @Table(name = "bproductdetails")
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "passwordHash"})
 public class BProductDetails {
-    @Id
-    @Column(name = "productid", length = 50)
-    private String productid;
+
+    @EmbeddedId
+    private BProductDetailsId id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "brandid", insertable = false, updatable = false)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "passwordHash"})
+    private UserDetails brand;
 
     @Column(name = "productname", nullable = false, length = 50)
     private String productname;
@@ -139,7 +166,11 @@ public class BProductDetails {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "manufacturerid")
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "passwordHash"})
     private UserDetails manufacturer;
+
+    @Column(name = "unregistered_manufacturer_name", length = 50)
+    private String unregistered_manufacturer_name;
 
     @Column(name = "productlogourl", columnDefinition = "text")
     private String productlogourl;
@@ -165,43 +196,270 @@ public class BProductDetails {
     @Column(name = "updatedat", insertable = false, updatable = false)
     private OffsetDateTime updatedat;
 
-    // Getters and Setters...
-    public String getProductid() { return productid; }
-    public void setProductid(String productid) { this.productid = productid; }
+    public BProductDetails() {}
 
-    public String getProductname() { return productname; }
-    public void setProductname(String productname) { this.productname = productname; }
+    public BProductDetailsId getId() {
+        return id;
+    }
 
-    public String getBrandname() { return brandname; }
-    public void setBrandname(String brandname) { this.brandname = brandname; }
+    public void setId(BProductDetailsId id) {
+        this.id = id;
+    }
 
-    public String getSaltcomposition() { return saltcomposition; }
-    public void setSaltcomposition(String saltcomposition) { this.saltcomposition = saltcomposition; }
+    public UserDetails getBrand() {
+        return brand;
+    }
 
-    public Short getDrugstrength() { return drugstrength; }
-    public void setDrugstrength(Short drugstrength) { this.drugstrength = drugstrength; }
+    public void setBrand(UserDetails brand) {
+        this.brand = brand;
+    }
 
-    public String getDosageform() { return dosageform; }
-    public void setDosageform(String dosageform) { this.dosageform = dosageform; }
+    public String getProductname() {
+        return productname;
+    }
 
-    public String getTherapeuticcategory() { return therapeuticcategory; }
-    public void setTherapeuticcategory(String therapeuticcategory) { this.therapeuticcategory = therapeuticcategory; }
+    public void setProductname(String productname) {
+        this.productname = productname;
+    }
 
-    public UserDetails getManufacturer() { return manufacturer; }
-    public void setManufacturer(UserDetails manufacturer) { this.manufacturer = manufacturer; }
+    public String getBrandname() {
+        return brandname;
+    }
 
-    public BigDecimal getUnitprice() { return unitprice; }
-    public void setUnitprice(BigDecimal unitprice) { this.unitprice = unitprice; }
+    public void setBrandname(String brandname) {
+        this.brandname = brandname;
+    }
 
-    public Integer getMinorderquantity() { return minorderquantity; }
-    public void setMinorderquantity(Integer minorderquantity) { this.minorderquantity = minorderquantity; }
+    public String getSaltcomposition() {
+        return saltcomposition;
+    }
 
-    public Integer getAvailablequantity() { return availablequantity; }
-    public void setAvailablequantity(Integer availablequantity) { this.availablequantity = availablequantity; }
+    public void setSaltcomposition(String saltcomposition) {
+        this.saltcomposition = saltcomposition;
+    }
 
-    public Boolean getIsavailable() { return isavailable; }
-    public void setIsavailable(Boolean isavailable) { this.isavailable = isavailable; }
+    public Short getDrugstrength() {
+        return drugstrength;
+    }
 
+    public void setDrugstrength(Short drugstrength) {
+        this.drugstrength = drugstrength;
+    }
+
+    public String getDosageform() {
+        return dosageform;
+    }
+
+    public void setDosageform(String dosageform) {
+        this.dosageform = dosageform;
+    }
+
+    public String getTherapeuticcategory() {
+        return therapeuticcategory;
+    }
+
+    public void setTherapeuticcategory(String therapeuticcategory) {
+        this.therapeuticcategory = therapeuticcategory;
+    }
+
+    public UserDetails getManufacturer() {
+        return manufacturer;
+    }
+
+    public void setManufacturer(UserDetails manufacturer) {
+        this.manufacturer = manufacturer;
+    }
+
+    public String getProductlogourl() {
+        return productlogourl;
+    }
+
+    public void setProductlogourl(String productlogourl) {
+        this.productlogourl = productlogourl;
+    }
+
+    public BigDecimal getUnitprice() {
+        return unitprice;
+    }
+
+    public void setUnitprice(BigDecimal unitprice) {
+        this.unitprice = unitprice;
+    }
+
+    public Integer getMinorderquantity() {
+        return minorderquantity;
+    }
+
+    public void setMinorderquantity(Integer minorderquantity) {
+        this.minorderquantity = minorderquantity;
+    }
+
+    public String getSchemedetails() {
+        return schemedetails;
+    }
+
+    public void setSchemedetails(String schemedetails) {
+        this.schemedetails = schemedetails;
+    }
+
+    public Integer getAvailablequantity() {
+        return availablequantity;
+    }
+
+    public void setAvailablequantity(Integer availablequantity) {
+        this.availablequantity = availablequantity;
+    }
+
+    public Boolean getIsavailable() {
+        return isavailable;
+    }
+
+    public void setIsavailable(Boolean isavailable) {
+        this.isavailable = isavailable;
+    }
+
+    public OffsetDateTime getCreatedat() {
+        return createdat;
+    }
+
+    public OffsetDateTime getUpdatedat() {
+        return updatedat;
+    }
+
+    public String getUnregistered_manufacturer_name() {
+        return unregistered_manufacturer_name;
+    }
+
+    public void setUnregistered_manufacturer_name(String unregistered_manufacturer_name) {
+        this.unregistered_manufacturer_name = unregistered_manufacturer_name;
+    }
+}
+
+### FILE: BProductDetailsId.java
+package com.springboot.pharmaos.pharmaos_backend.entity;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
+
+import java.io.Serializable;
+import java.util.Objects;
+
+@Embeddable
+public class BProductDetailsId implements Serializable {
+
+    @Column(name = "brandid", length = 50)
+    private String brandid;
+
+    @Column(name = "productid", length = 50)
+    private String productid;
+
+    public BProductDetailsId() {}
+
+    public BProductDetailsId(String brandid, String productid) {
+        this.brandid = brandid;
+        this.productid = productid;
+    }
+
+    public String getBrandid() {
+        return brandid;
+    }
+
+    public void setBrandid(String brandid) {
+        this.brandid = brandid;
+    }
+
+    public String getProductid() {
+        return productid;
+    }
+
+    public void setProductid(String productid) {
+        this.productid = productid;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        BProductDetailsId that = (BProductDetailsId) o;
+        return Objects.equals(brandid, that.brandid) && Objects.equals(productid, that.productid);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(brandid, productid);
+    }
+}
+
+### FILE: Checkout.java
+package com.springboot.pharmaos.pharmaos_backend.entity;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import jakarta.persistence.*;
+        import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+
+@Entity
+@Table(name = "checkout")
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "passwordHash"})
+public class Checkout {
+    @Id
+    @Column(name = "order_id", length = 50)
+    private String orderId;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "buyer_id", nullable = false)
+    private UserDetails buyer;
+
+    @Column(name = "total_checkout_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal totalCheckoutAmount = BigDecimal.ZERO;
+
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private OffsetDateTime createdAt;
+
+    @Column(name = "updated_at", insertable = false, updatable = false)
+    private OffsetDateTime updatedAt;
+
+
+
+    public String getOrderId() {
+        return orderId;
+    }
+
+    public void setOrderId(String orderId) {
+        this.orderId = orderId;
+    }
+
+    public UserDetails getBuyer() {
+        return buyer;
+    }
+
+    public void setBuyer(UserDetails buyer) {
+        this.buyer = buyer;
+    }
+
+    public BigDecimal getTotalCheckoutAmount() {
+        return totalCheckoutAmount;
+    }
+
+    public void setTotalCheckoutAmount(BigDecimal totalCheckoutAmount) {
+        this.totalCheckoutAmount = totalCheckoutAmount;
+    }
+
+    public OffsetDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(OffsetDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public OffsetDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(OffsetDateTime updatedAt) {
+        this.updatedAt = updatedAt;
+    }
 }
 
 ### FILE: DocumentVerificationStatus.java
@@ -211,44 +469,152 @@ public enum DocumentVerificationStatus {
     PENDING, REJECTED, APPROVED
 }
 
-### FILE: DynamicStockRecordView.java
+### FILE: DynamicStockRecordId.java
 package com.springboot.pharmaos.pharmaos_backend.entity;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import java.io.Serializable;
+import java.util.Objects;
+
+@Embeddable
+public class DynamicStockRecordId implements Serializable {
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "productsource")
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    private UserRole productsource;
+
+    @Column(name = "seller_id", length = 50)
+    private String sellerId;
+
+    @Column(name = "productid", length = 50)
+    private String productId;
+
+    public DynamicStockRecordId() {}
+
+    public DynamicStockRecordId(UserRole productsource, String sellerId, String productId) {
+        this.productsource = productsource;
+        this.sellerId = sellerId;
+        this.productId = productId;
+    }
+
+    public UserRole getProductsource() { return productsource; }
+    public void setProductsource(UserRole productsource) { this.productsource = productsource; }
+
+    public String getSellerId() { return sellerId; }
+    public void setSellerId(String sellerId) { this.sellerId = sellerId; }
+
+    public String getProductId() { return productId; }
+    public void setProductId(String productId) { this.productId = productId; }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        DynamicStockRecordId that = (DynamicStockRecordId) o;
+        return productsource == that.productsource &&
+                Objects.equals(sellerId, that.sellerId) &&
+                Objects.equals(productId, that.productId);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(productsource, sellerId, productId);
+    }
+}
+
+### FILE: DynamicStockRecordView.java
+package com.springboot.pharmaos.pharmaos_backend.entity;
+
+import jakarta.persistence.*;
 import org.hibernate.annotations.Immutable;
+
+import java.math.BigDecimal;
 
 @Entity
 @Immutable
 @Table(name = "dynamic_stock_records")
 public class DynamicStockRecordView {
-    @Id
-    @Column(name = "productid", length = 50)
-    private String productid;
+
+    @EmbeddedId
+    private DynamicStockRecordId id;
 
     @Column(name = "productname")
     private String productname;
 
-    @Column(name = "productsource")
-    private String productsource;
+    @Column(name = "unitprice", precision = 12, scale = 2)
+    private BigDecimal unitprice;
+
+    @Column(name = "minorderquantity")
+    private Integer minorderquantity;
+
+    @Column(name = "isavailable")
+    private Boolean isavailable;
 
     @Column(name = "aggregatequantity")
     private Long aggregatequantity;
 
     public DynamicStockRecordView() {}
 
-    // Getters only (since views are read-only)
-    public String getProductid() { return productid; }
-    public String getProductname() { return productname; }
-    public String getProductsource() { return productsource; }
-    public Long getAggregatequantity() { return aggregatequantity; }
+    public DynamicStockRecordId getId() {
+        return id;
+    }
+
+//    public void setId(DynamicStockRecordId id) {
+//        this.id = id;
+//    }
+
+    public String getProductname() {
+        return productname;
+    }
+
+//    public void setProductname(String productname) {
+//        this.productname = productname;
+//    }
+
+    public BigDecimal getUnitprice() {
+        return unitprice;
+    }
+
+//    public void setUnitprice(BigDecimal unitprice) {
+//        this.unitprice = unitprice;
+//    }
+
+    public Integer getMinorderquantity() {
+        return minorderquantity;
+    }
+
+//    public void setMinorderquantity(Integer minorderquantity) {
+//        this.minorderquantity = minorderquantity;
+//    }
+
+    public Boolean getIsavailable() {
+        return isavailable;
+    }
+
+//    public void setIsavailable(Boolean isavailable) {
+//        this.isavailable = isavailable;
+//    }
+
+    public Long getAggregatequantity() {
+        return aggregatequantity;
+    }
+
+//    public void setAggregatequantity(Long aggregatequantity) {
+//        this.aggregatequantity = aggregatequantity;
+//    }
 }
 
 ### FILE: MProductDetails.java
 package com.springboot.pharmaos.pharmaos_backend.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -259,13 +625,15 @@ import java.util.List;
 
 @Entity
 @Table(name = "mproductdetails")
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "passwordHash"})
 public class MProductDetails {
-    @Id
-    @Column(name = "productid", length = 50)
-    private String productid;
+
+    @EmbeddedId
+    private MProductDetailsId id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "manufacturerid", nullable = false)
+    @JoinColumn(name = "manufacturerid", insertable = false, updatable = false)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "passwordHash"})
     private UserDetails manufacturer;
 
     @Column(name = "productname", nullable = false, length = 100)
@@ -311,140 +679,282 @@ public class MProductDetails {
     @Column(name = "updatedat", insertable = false, updatable = false)
     private OffsetDateTime updatedat;
 
-    // Getters and Setters...
-    public String getProductid() { return productid; }
-    public void setProductid(String productid) { this.productid = productid; }
+    public MProductDetails() {}
 
-    public UserDetails getManufacturer() { return manufacturer; }
-    public void setManufacturer(UserDetails manufacturer) { this.manufacturer = manufacturer; }
+    public MProductDetailsId getId() {
+        return id;
+    }
 
-    public String getProductname() { return productname; }
-    public void setProductname(String productname) { this.productname = productname; }
+    public void setId(MProductDetailsId id) {
+        this.id = id;
+    }
 
-    public String getCasnumber() { return casnumber; }
-    public void setCasnumber(String casnumber) { this.casnumber = casnumber; }
+    public UserDetails getManufacturer() {
+        return manufacturer;
+    }
 
-    public BigDecimal getUnitprice() { return unitprice; }
-    public void setUnitprice(BigDecimal unitprice) { this.unitprice = unitprice; }
+    public void setManufacturer(UserDetails manufacturer) {
+        this.manufacturer = manufacturer;
+    }
 
-    public List<String> getRegulatorycertificates() { return regulatorycertificates; }
-    public void setRegulatorycertificates(List<String> regulatorycertificates) { this.regulatorycertificates = regulatorycertificates; }
+    public String getProductname() {
+        return productname;
+    }
+
+    public void setProductname(String productname) {
+        this.productname = productname;
+    }
+
+    public String getCasnumber() {
+        return casnumber;
+    }
+
+    public void setCasnumber(String casnumber) {
+        this.casnumber = casnumber;
+    }
+
+    public String getDrugstrength() {
+        return drugstrength;
+    }
+
+    public void setDrugstrength(String drugstrength) {
+        this.drugstrength = drugstrength;
+    }
+
+    public String getDosageform() {
+        return dosageform;
+    }
+
+    public void setDosageform(String dosageform) {
+        this.dosageform = dosageform;
+    }
+
+    public String getChemicalgrade() {
+        return chemicalgrade;
+    }
+
+    public void setChemicalgrade(String chemicalgrade) {
+        this.chemicalgrade = chemicalgrade;
+    }
+
+    public BigDecimal getPuritypercentage() {
+        return puritypercentage;
+    }
+
+    public void setPuritypercentage(BigDecimal puritypercentage) {
+        this.puritypercentage = puritypercentage;
+    }
+
+    public BigDecimal getUnitprice() {
+        return unitprice;
+    }
+
+    public void setUnitprice(BigDecimal unitprice) {
+        this.unitprice = unitprice;
+    }
+
+    public Integer getMinorderquantity() {
+        return minorderquantity;
+    }
+
+    public void setMinorderquantity(Integer minorderquantity) {
+        this.minorderquantity = minorderquantity;
+    }
+
+    public Integer getAvailablequantity() {
+        return availablequantity;
+    }
+
+    public void setAvailablequantity(Integer availablequantity) {
+        this.availablequantity = availablequantity;
+    }
+
+    public Boolean getAvailabilitystatus() {
+        return availabilitystatus;
+    }
+
+    public void setAvailabilitystatus(Boolean availabilitystatus) {
+        this.availabilitystatus = availabilitystatus;
+    }
+
+    public Integer getLeadtimedays() {
+        return leadtimedays;
+    }
+
+    public void setLeadtimedays(Integer leadtimedays) {
+        this.leadtimedays = leadtimedays;
+    }
+
+    public List<String> getRegulatorycertificates() {
+        return regulatorycertificates;
+    }
+
+    public void setRegulatorycertificates(List<String> regulatorycertificates) {
+        this.regulatorycertificates = regulatorycertificates;
+    }
+
+    public OffsetDateTime getCreatedat() {
+        return createdat;
+    }
+
+    public OffsetDateTime getUpdatedat() {
+        return updatedat;
+    }
+
 }
 
-### FILE: OrderDetails.java
+### FILE: MProductDetailsId.java
 package com.springboot.pharmaos.pharmaos_backend.entity;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
 
-import jakarta.persistence.*;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
-import org.springframework.data.annotation.Id;
+import java.io.Serializable;
+import java.util.Objects;
 
-import java.math.BigDecimal;
-import java.time.OffsetDateTime;
-import java.util.List;
+@Embeddable
+public class MProductDetailsId implements Serializable {
 
-@Entity
-@Table(name = "orderdetails")
-public class OrderDetails {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "orderid")
-    private Integer orderid;
+    @Column(name = "manufacturerid", length = 50)
+    private String manufacturerid;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "buyerid", nullable = false)
-    private UserDetails buyer;
+    @Column(name = "productid", length = 50)
+    private String productid;
 
-    @Column(name = "date", insertable = false, updatable = false)
-    private OffsetDateTime date;
+    public MProductDetailsId() {}
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status")
-    private OrderStatus status = OrderStatus.PENDING;
+    public MProductDetailsId(String manufacturerid, String productid) {
+        this.manufacturerid = manufacturerid;
+        this.productid = productid;
+    }
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "orderitems", nullable = false, columnDefinition = "jsonb")
-    private List<OrderItemStructure> orderitems;
+    public String getManufacturerid() {
+        return manufacturerid;
+    }
 
-    @Column(name = "totalamount", nullable = false, precision = 12, scale = 2)
-    private BigDecimal totalamount = BigDecimal.ZERO;
+    public void setManufacturerid(String manufacturerid) {
+        this.manufacturerid = manufacturerid;
+    }
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "sellerrole", nullable = false)
-    private UserRole sellerrole;
+    public String getProductid() {
+        return productid;
+    }
 
-    @Column(name = "updatedat", insertable = false, updatable = false)
-    private OffsetDateTime updatedat;
+    public void setProductid(String productid) {
+        this.productid = productid;
+    }
 
-    // Getters and Setters...
-    public Integer getOrderid() { return orderid; }
-    public void setOrderid(Integer orderid) { this.orderid = orderid; }
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        MProductDetailsId that = (MProductDetailsId) o;
+        return Objects.equals(manufacturerid, that.manufacturerid) && Objects.equals(productid, that.productid);
+    }
 
-    public UserDetails getBuyer() { return buyer; }
-    public void setBuyer(UserDetails buyer) { this.buyer = buyer; }
-
-    public OrderStatus getStatus() { return status; }
-    public void setStatus(OrderStatus status) { this.status = status; }
-
-    public List<OrderItemStructure> getOrderitems() { return orderitems; }
-    public void setOrderitems(List<OrderItemStructure> orderitems) { this.orderitems = orderitems; }
-
-    public BigDecimal getTotalamount() { return totalamount; }
-    public void setTotalamount(BigDecimal totalamount) { this.totalamount = totalamount; }
-
-    public UserRole getSellerrole() { return sellerrole; }
-    public void setSellerrole(UserRole sellerrole) { this.sellerrole = sellerrole; }
+    @Override
+    public int hashCode() {
+        return Objects.hash(manufacturerid, productid);
+    }
 }
 
 ### FILE: OrderHistory.java
 package com.springboot.pharmaos.pharmaos_backend.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.Type;
 import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
 @Entity
 @Table(name = "orderhistory")
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class OrderHistory {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "orderid")
-    private Integer orderid;
+    @EmbeddedId
+    private OrderHistoryId id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "buyerid", nullable = false)
+    @JoinColumn(name = "buyer_id", nullable = false)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "passwordHash"})
     private UserDetails buyer;
+
+    //Foreign key relationships to Checkout and Seller entities
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "order_id", insertable = false, updatable = false)
+    @JsonIgnore
+    private Checkout checkout;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "seller_id", insertable = false, updatable = false)
+    @JsonIgnore
+    private UserDetails seller;
+
+    @Column(name = "buyer_organization_name", length = 255)
+    private String buyerOrganizationName;
+
+    @Column(name = "buyer_contact_person_name", length = 255)
+    private String buyerContactPersonName;
+
+    @Column(name = "buyer_contact_person_phone", length = 50)
+    private String buyerContactPersonPhone;
 
     @Column(name = "date", insertable = false, updatable = false)
     private OffsetDateTime date;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status")
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     private OrderStatus status = OrderStatus.PENDING;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "orderitems", nullable = false, columnDefinition = "jsonb")
+//    @JdbcTypeCode(SqlTypes.ARRAY)
+//    @Column(name = "orderitems",  nullable = false, columnDefinition = "orderitemstructure[]")
+//    private List<OrderItemStructure> orderitems;
+
+    @Type(OrderItemStructureArrayType.class)
+    @Column(name = "orderitems", nullable = false, columnDefinition = "orderitemstructure[]")
     private List<OrderItemStructure> orderitems;
 
-    @Column(name = "totalamount", nullable = false, precision = 12, scale = 2)
-    private BigDecimal totalamount = BigDecimal.ZERO;
-
     @Enumerated(EnumType.STRING)
-    @Column(name = "sellerrole", nullable = false)
+    @Column(name = "seller_role", nullable = false)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     private UserRole sellerrole;
 
     @Column(name = "updatedat", insertable = false, updatable = false)
     private OffsetDateTime updatedat;
 
+    @Column(name = "subtotal_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal subtotalAmount = BigDecimal.ZERO;
+
+    @Column(name = "logistics_cost", nullable = false, precision = 10, scale = 2)
+    private BigDecimal logisticsCost = BigDecimal.ZERO;
+
+    @Column(name = "delivery_address", columnDefinition = "text")
+    private String deliveryAddress;
+
+    @Column(name = "requested_delivery_date")
+    private LocalDate requestedDeliveryDate;
+
+    @Column(name = "estimated_delivery_date")
+    private LocalDate estimatedDeliveryDate;
+
+    @Column(name = "delivery_deducted", nullable = false)
+    private Boolean deliveryDeducted = false;
+
+    @Column(name = "delivered_at")
+    private OffsetDateTime deliveredAt;
+
+
     // Getters and Setters...
-    public Integer getOrderid() { return orderid; }
-    public void setOrderid(Integer orderid) { this.orderid = orderid; }
+    public OrderHistoryId getId() { return id; }
+    public void setId(OrderHistoryId id) { this.id = id; }
 
     public UserDetails getBuyer() { return buyer; }
     public void setBuyer(UserDetails buyer) { this.buyer = buyer; }
@@ -455,12 +965,151 @@ public class OrderHistory {
     public List<OrderItemStructure> getOrderitems() { return orderitems; }
     public void setOrderitems(List<OrderItemStructure> orderitems) { this.orderitems = orderitems; }
 
-    public BigDecimal getTotalamount() { return totalamount; }
-    public void setTotalamount(BigDecimal totalamount) { this.totalamount = totalamount; }
-
     public UserRole getSellerrole() { return sellerrole; }
     public void setSellerrole(UserRole sellerrole) { this.sellerrole = sellerrole; }
 
+    public OffsetDateTime getUpdatedat() {
+        return updatedat;
+    }
+
+    public BigDecimal getLogisticsCost() {
+        return logisticsCost;
+    }public void setLogisticsCost(BigDecimal logisticsCost) {
+        this.logisticsCost = logisticsCost;
+    }
+
+    public String getDeliveryAddress() {
+        return deliveryAddress;
+    }public void setDeliveryAddress(String deliveryAddress) {
+        this.deliveryAddress = deliveryAddress;
+    }
+
+    public LocalDate getRequestedDeliveryDate() {
+        return requestedDeliveryDate;
+    }public void setRequestedDeliveryDate(LocalDate requestedDeliveryDate) {
+        this.requestedDeliveryDate = requestedDeliveryDate;
+    }
+
+    public LocalDate getEstimatedDeliveryDate() {
+        return estimatedDeliveryDate;
+    }public void setEstimatedDeliveryDate(LocalDate estimatedDeliveryDate) {
+        this.estimatedDeliveryDate = estimatedDeliveryDate;
+    }
+
+    public Boolean getDeliveryDeducted() {
+        return deliveryDeducted;
+    }public OffsetDateTime getDeliveredAt() {
+        return deliveredAt;
+    }
+
+    public OffsetDateTime getDate() {
+        return date;
+    }
+
+    public void setDate(OffsetDateTime date) {
+        this.date = date;
+    }
+
+    public void setUpdatedat(OffsetDateTime updatedat) {
+        this.updatedat = updatedat;
+    }
+
+    public void setDeliveredAt(OffsetDateTime deliveredAt) {
+        this.deliveredAt = deliveredAt;
+    }
+
+    public UserDetails getSeller() {
+        return seller;
+    }
+
+    public void setSeller(UserDetails seller) {
+        this.seller = seller;
+    }
+
+    public Checkout getCheckout() {
+        return checkout;
+    }
+
+    public void setCheckout(Checkout checkout) {
+        this.checkout = checkout;
+    }
+    public BigDecimal getSubtotalAmount() {
+        return subtotalAmount;
+    }public void setSubtotalAmount(BigDecimal subtotalAmount) {
+        this.subtotalAmount = subtotalAmount;
+    }
+
+    public String getBuyerOrganizationName() {
+        return buyerOrganizationName;
+    }
+
+    public void setBuyerOrganizationName(String buyerOrganizationName) {
+        this.buyerOrganizationName = buyerOrganizationName;
+    }
+
+    public String getBuyerContactPersonName() {
+        return buyerContactPersonName;
+    }
+
+    public void setBuyerContactPersonName(String buyerContactPersonName) {
+        this.buyerContactPersonName = buyerContactPersonName;
+    }
+
+    public String getBuyerContactPersonPhone() {
+        return buyerContactPersonPhone;
+    }
+
+    public void setBuyerContactPersonPhone(String buyerContactPersonPhone) {
+        this.buyerContactPersonPhone = buyerContactPersonPhone;
+    }
+}
+
+### FILE: OrderHistoryId.java
+package com.springboot.pharmaos.pharmaos_backend.entity;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
+import java.io.Serializable;
+import java.util.Objects;
+
+@Embeddable
+public class OrderHistoryId implements Serializable {
+    @Column(name = "order_id", length = 50)
+    private String orderId;
+
+    @Column(name = "seller_id", length = 50)
+    private String sellerId;
+
+    public OrderHistoryId() {}
+    public OrderHistoryId(String orderId, String sellerId) {
+        this.orderId = orderId;
+        this.sellerId = sellerId;
+    }
+
+    public String getOrderId() {
+        return orderId;
+    }public void setOrderId(String orderId) {
+        this.orderId = orderId;
+    }
+
+    public String getSellerId() {
+        return sellerId;
+    }public void setSellerId(String sellerId) {
+        this.sellerId = sellerId;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(orderId, sellerId);
+    }
+
+    @Override
+    public boolean equals(Object o){
+        OrderHistoryId givenId = (OrderHistoryId) o;
+        return givenId.orderId.equals(this.orderId) && givenId.sellerId.equals(this.sellerId);
+    }
+
+    // equals(), and hashCode()...
 }
 
 ### FILE: OrderItemStructure.java
@@ -470,7 +1119,6 @@ import jakarta.persistence.Embeddable;
 
 import java.math.BigDecimal;
 
-@Embeddable
 public class OrderItemStructure {//it is a custom data type
     private String productid;
     private Integer quantity;
@@ -504,18 +1152,298 @@ public class OrderItemStructure {//it is a custom data type
     }
 }
 
+### FILE: OrderItemStructureArrayType.java
+package com.springboot.pharmaos.pharmaos_backend.entity;
+
+import org.hibernate.HibernateException;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.usertype.UserType;
+import org.hibernate.type.descriptor.WrapperOptions;
+import org.postgresql.util.PGobject;
+
+import java.io.Serializable;
+import java.math.BigDecimal;
+import java.sql.Array;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Types;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+public class OrderItemStructureArrayType
+        implements UserType<List<OrderItemStructure>> {
+
+    @Override
+    public int getSqlType() {
+        return Types.ARRAY;
+    }
+
+    @SuppressWarnings("unchecked")
+    @Override
+    public Class<List<OrderItemStructure>> returnedClass() {
+        return (Class<List<OrderItemStructure>>) (Class<?>) List.class;
+    }
+
+    @Override
+    public List<OrderItemStructure> nullSafeGet(
+            ResultSet rs,
+            int position,
+            WrapperOptions options
+    ) throws SQLException {
+
+        Array sqlArray = rs.getArray(position);
+
+        if (sqlArray == null) {
+            return null;
+        }
+
+        try {
+            Object[] elements = (Object[]) sqlArray.getArray();
+            List<OrderItemStructure> result = new ArrayList<>();
+
+            for (Object element : elements) {
+                if (element == null) {
+                    result.add(null);
+                    continue;
+                }
+
+                String compositeValue;
+
+                if (element instanceof PGobject pgObject) {
+                    compositeValue = pgObject.getValue();
+                } else {
+                    compositeValue = element.toString();
+                }
+
+                result.add(parseComposite(compositeValue));
+            }
+
+            return result;
+        } finally {
+            sqlArray.free();
+        }
+    }
+
+    @Override
+    public void nullSafeSet(
+            PreparedStatement st,
+            List<OrderItemStructure> value,
+            int position,
+            WrapperOptions options
+    ) throws SQLException {
+
+        if (value == null) {
+            st.setNull(position, Types.ARRAY);
+            return;
+        }
+
+        PGobject[] pgElements = new PGobject[value.size()];
+
+        for (int i = 0; i < value.size(); i++) {
+            OrderItemStructure item = value.get(i);
+
+            if (item == null) {
+                pgElements[i] = null;
+                continue;
+            }
+
+            if (item.getQuantity() == null ||
+                    item.getUnitprice() == null ||
+                    item.getProductid() == null) {
+                throw new SQLException(
+                        "Order item quantity, unit price and product ID cannot be null"
+                );
+            }
+
+            PGobject composite = new PGobject();
+            composite.setType("orderitemstructure");
+
+            String productId = item.getProductid()
+                    .replace("\\", "\\\\")
+                    .replace("\"", "\\\"");
+
+            String compositeValue = String.format(
+                    "(%d,%s,\"%s\")",
+                    item.getQuantity(),
+                    item.getUnitprice().toPlainString(),
+                    productId
+            );
+
+            composite.setValue(compositeValue);
+            pgElements[i] = composite;
+        }
+
+        java.sql.Array sqlArray = st.getConnection()
+                .createArrayOf("orderitemstructure", pgElements);
+
+        st.setArray(position, sqlArray);
+    }
+
+    private OrderItemStructure parseComposite(String value) {
+
+        // PostgreSQL composite text representation: (quantity,unitprice,productid)
+        String content = value.substring(1, value.length() - 1);
+        String[] fields = content.split(",", -1);
+
+        if (fields.length != 3) {
+            throw new IllegalArgumentException(
+                    "Invalid orderitemstructure value: " + value
+            );
+        }
+
+        OrderItemStructure item = new OrderItemStructure();
+        item.setQuantity(Integer.valueOf(fields[0]));
+        item.setUnitprice(new BigDecimal(fields[1]));
+        item.setProductid(fields[2]);
+
+        return item;
+    }
+
+    @Override
+    public boolean equals(
+            List<OrderItemStructure> x,
+            List<OrderItemStructure> y
+    ) {
+        return Objects.equals(x, y);
+    }
+
+    @Override
+    public int hashCode(List<OrderItemStructure> value) {
+        return Objects.hashCode(value);
+    }
+
+    @Override
+    public boolean isMutable() {
+        return true;
+    }
+
+    @Override
+    public Serializable disassemble(List<OrderItemStructure> value) {
+        return value == null ? null : new ArrayList<>(value);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Override
+    public List<OrderItemStructure> assemble(
+            Serializable cached,
+            Object owner
+    ) {
+        return cached == null
+                ? null
+                : new ArrayList<>((List<OrderItemStructure>) cached);
+    }
+
+    @Override
+    public List<OrderItemStructure> replace(
+            List<OrderItemStructure> detached,
+            List<OrderItemStructure> managed,
+            Object owner
+    ) {
+        return deepCopy(detached);
+    }
+
+    @Override
+    public List<OrderItemStructure> deepCopy(
+            List<OrderItemStructure> value
+    ) {
+        if (value == null) {
+            return null;
+        }
+
+        List<OrderItemStructure> copy = new ArrayList<>();
+
+        for (OrderItemStructure item : value) {
+            if (item == null) {
+                copy.add(null);
+                continue;
+            }
+
+            OrderItemStructure cloned = new OrderItemStructure();
+            cloned.setQuantity(item.getQuantity());
+            cloned.setUnitprice(item.getUnitprice());
+            cloned.setProductid(item.getProductid());
+
+            copy.add(cloned);
+        }
+
+        return copy;
+    }
+
+}
+
 ### FILE: OrderStatus.java
 package com.springboot.pharmaos.pharmaos_backend.entity;
 
 public enum OrderStatus {
-    PENDING, CONFIRMED, DISPATCHED, DELIVERED, CANCELLED
+    PENDING, CONFIRMED, DISPATCHED, DELIVERED, CANCELLED, REJECTED
+}
+
+### FILE: RefreshToken.java
+package com.springboot.pharmaos.pharmaos_backend.entity;
+
+import jakarta.persistence.*;
+
+import java.time.OffsetDateTime;
+
+@Entity
+@Table(name = "refresh_tokens")
+public class RefreshToken {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "token_id")
+    private Long tokenId;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
+    private UserDetails user;
+
+    @Column(name = "token_hash", nullable = false, unique = true, length = 64)
+    private String tokenHash;
+
+    @Column(name = "device_info", length = 255)
+    private String deviceInfo;
+
+    @Column(name = "is_revoked", nullable = false)
+    private Boolean isRevoked = false;
+
+    @Column(name = "expires_at", nullable = false)
+    private OffsetDateTime expiresAt;
+
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private OffsetDateTime createdAt;
+
+    // Getters and Setters
+    public Long getTokenId() { return tokenId; }
+    public void setTokenId(Long tokenId) { this.tokenId = tokenId; }
+
+    public UserDetails getUser() { return user; }
+    public void setUser(UserDetails user) { this.user = user; }
+
+    public String getTokenHash() { return tokenHash; }
+    public void setTokenHash(String tokenHash) { this.tokenHash = tokenHash; }
+
+    public String getDeviceInfo() { return deviceInfo; }
+    public void setDeviceInfo(String deviceInfo) { this.deviceInfo = deviceInfo; }
+
+    public Boolean getIsRevoked() { return isRevoked; }
+    public void setIsRevoked(Boolean isRevoked) { this.isRevoked = isRevoked; }
+
+    public OffsetDateTime getExpiresAt() { return expiresAt; }
+    public void setExpiresAt(OffsetDateTime expiresAt) { this.expiresAt = expiresAt; }
+
+    public OffsetDateTime getCreatedAt() { return createdAt; }
 }
 
 ### FILE: ReturnedOrders.java
 package com.springboot.pharmaos.pharmaos_backend.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.Type;
 import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
@@ -523,26 +1451,39 @@ import java.util.List;
 
 @Entity
 @Table(name = "returnedorders")
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class ReturnedOrders {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "return_order_id")
-    private Integer returnOrderId;
+    private Long returnOrderId;
+
+    @Column(name = "order_id", nullable = false, length = 50)
+    private String orderId;
+
+    @Column(name = "seller_id", nullable = false, length = 50)
+    private String sellerId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "orderid", nullable = false)
+    @JoinColumns({  @JoinColumn( name = "order_id",
+                    referencedColumnName = "order_id",
+                    insertable = false,
+                    updatable = false),
+                    @JoinColumn( name = "seller_id",
+                    referencedColumnName = "seller_id",
+                    insertable = false,
+                    updatable = false)}
+    )
+    @JsonIgnore
     private OrderHistory order;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "buyerid", nullable = false)
+    @JoinColumn(name = "buyer_id", nullable = false)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "passwordHash"})
     private UserDetails buyer;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "sellerid", nullable = false)
-    private UserDetails seller;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "returneditems", nullable = false, columnDefinition = "jsonb")
+    @Type(OrderItemStructureArrayType.class)
+    @Column(name = "returneditems", nullable = false, columnDefinition = "orderitemstructure[]")
     private List<OrderItemStructure> returneditems;
 
     @Column(name = "reason", nullable = false, columnDefinition = "text")
@@ -550,14 +1491,24 @@ public class ReturnedOrders {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status")
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     private ReturnStatus status = ReturnStatus.PENDING;
 
     @Column(name = "createdat", insertable = false, updatable = false)
     private OffsetDateTime createdat;
 
+    @Column(name = "updatedat", insertable = false, updatable = false)
+    private OffsetDateTime updatedat;
+
+    @Column(name = "is_received", nullable = false)
+    private Boolean isReceived = false;
+
+    @Column(name = "is_resellable", nullable = false)
+    private Boolean isResellable = false;
+
     // Getters and Setters...
-    public Integer getReturnOrderId() { return returnOrderId; }
-    public void setReturnOrderId(Integer returnOrderId) { this.returnOrderId = returnOrderId; }
+    public Long getReturnOrderId() { return returnOrderId; }
+    public void setReturnOrderId(Long returnOrderId) { this.returnOrderId = returnOrderId; }
 
     public OrderHistory getOrder() { return order; }
     public void setOrder(OrderHistory order) { this.order = order; }
@@ -567,29 +1518,200 @@ public class ReturnedOrders {
 
     public ReturnStatus getStatus() { return status; }
     public void setStatus(ReturnStatus status) { this.status = status; }
+
+    public String getOrderId() {return orderId;}
+    public void setOrderId(String orderId) {this.orderId = orderId;}
+
+    public String getSellerId() {
+        return sellerId;
+    }public void setSellerId(String sellerId) {
+        this.sellerId = sellerId;
+    }
+
+    public Boolean getReceived() {
+        return isReceived;
+    }public void setReceived(Boolean received) {
+        isReceived = received;
+    }
+
+    public Boolean getResellable() {
+        return isResellable;
+    }public void setResellable(Boolean resellable) {
+        isResellable = resellable;
+    }
+
+    public UserDetails getBuyer() {
+        return buyer;
+    }
+
+    public void setBuyer(UserDetails buyer) {
+        this.buyer = buyer;
+    }
+
+    public List<OrderItemStructure> getReturneditems() {
+        return returneditems;
+    }public void setReturneditems(List<OrderItemStructure> orderItemStructureList) {
+        this.returneditems = orderItemStructureList;
+    }
 }
 
 ### FILE: ReturnStatus.java
 package com.springboot.pharmaos.pharmaos_backend.entity;
 
 public enum ReturnStatus {
-    PENDING, APPROVED, REJECTED
+    PENDING, APPROVED, REJECTED, COMPLETED
+}
+
+### FILE: StockReservation.java
+package com.springboot.pharmaos.pharmaos_backend.entity;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.springboot.pharmaos.pharmaos_backend.entity.UserRole;
+import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import java.time.OffsetDateTime;
+
+@Entity
+@Table(name = "stock_reservations")
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "passwordHash"})
+public class StockReservation {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "reservation_id")
+    private Long reservationId;
+
+    @Column(name = "order_id", nullable = false, length = 50)
+    private String orderId;
+
+    @Column(name = "seller_id", nullable = false, length = 50)
+    private String sellerId;
+
+    @Column(name = "product_id", nullable = false, length = 50)
+    private String productId;
+
+    @Column(name = "supplier_id", nullable = false, length = 50)//it is the sellerId, manufacturerId or brandId
+    private String supplierId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "supplier_role", nullable = false)//it is just the user role
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    private UserRole supplierRole;
+
+    @Column(name = "batch_number", nullable = false, length = 100)
+    private String batchNumber;
+
+    @Column(name = "unregistered_manufacturer_name", nullable = false, length = 150)
+    private String unregisteredManufacturerName = "Primary_Source";
+
+    @Column(name = "reserved_quantity", nullable = false)
+    private Integer reservedQuantity;
+
+    @Column(name = "status", nullable = false, length = 20)
+    private String status = "ACTIVE"; // ACTIVE, FULFILLED, RELEASED
+
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private OffsetDateTime createdAt;
+
+    @Column(name = "updated_at", insertable = false, updatable = false)
+    private OffsetDateTime updatedAt;
+
+    public Long getReservationId() {
+        return reservationId;
+    }public void setReservationId(Long reservationId) {
+        this.reservationId = reservationId;
+    }
+
+    public String getOrderId() {
+        return orderId;
+    }public void setOrderId(String orderId) {
+        this.orderId = orderId;
+    }
+
+    public String getSellerId() {
+        return sellerId;
+    }public void setSellerId(String sellerId) {
+        this.sellerId = sellerId;
+    }
+
+    public String getProductId() {
+        return productId;
+    }public void setProductId(String productId) {
+        this.productId = productId;
+    }
+
+    public String getSupplierId() {
+        return supplierId;
+    }public void setSupplierId(String supplierId) {
+        this.supplierId = supplierId;
+    }
+
+    public UserRole getSupplierRole() {
+        return supplierRole;
+    }public void setSupplierRole(UserRole supplierRole) {
+        this.supplierRole = supplierRole;
+    }
+
+    public String getBatchNumber() {
+        return batchNumber;
+    }public void setBatchNumber(String batchNumber) {
+        this.batchNumber = batchNumber;
+    }
+
+    public String getUnregisteredManufacturerName() {
+        return unregisteredManufacturerName;
+    }public void setUnregisteredManufacturerName(String unregisteredManufacturerName) {
+        this.unregisteredManufacturerName = unregisteredManufacturerName;
+    }
+
+    public Integer getReservedQuantity() {
+        return reservedQuantity;
+    }public void setReservedQuantity(Integer reservedQuantity) {
+        this.reservedQuantity = reservedQuantity;
+    }
+
+    public String getStatus() {
+        return status;
+    }public void setStatus(String status) {
+        this.status = status;
+    }
+
+    public OffsetDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(OffsetDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public OffsetDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(OffsetDateTime updatedAt) {
+        this.updatedAt = updatedAt;
+    }
 }
 
 ### FILE: UserDetails.java
 package com.springboot.pharmaos.pharmaos_backend.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
 
 @Entity
 @Table(name = "userdetails")
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class UserDetails {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "userid")
-    private Integer userid;
+    private String userid;
 
     @Column(name = "fullname", nullable = false, length = 100)
     private String fullname;
@@ -597,6 +1719,7 @@ public class UserDetails {
     @Column(name = "emailid", nullable = false, unique = true, length = 100)
     private String emailid;
 
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 
@@ -605,20 +1728,54 @@ public class UserDetails {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     private UserRole role;
+
+    @Column(name = "organization_name", length = 255)
+    private String organizationName;
+
+    @Column(name = "contact_person_name", length = 255)
+    private String contactPersonName;
+
+    @Column(name = "contact_person_phone", length = 50)
+    private String contactPersonPhone;
+
+    @Column(name = "registered_address", columnDefinition = "text")
+    private String registeredAddress;
 
     @Column(name = "accountstatus", length = 50)
     private String accountstatus = "ACTIVE";
 
     @Column(name = "createdat", insertable = false, updatable = false)
-    private OffsetDateTime createdat;
+    private OffsetDateTime createdat;//as it is generated automatically by the database, we don't need a setter method
 
     @Column(name = "updated_at", insertable = false, updatable = false)
-    private OffsetDateTime updatedAt;
+    private OffsetDateTime updatedAt;//as it is generated automatically by the database, we don't need a setter method
+
+    @Column(name = "documentverificationstatus", length = 20)
+    private String documentverificationstatus = "PENDING";
+
+    @Column(name = "licensenumber", length = 100)
+    private String licensenumber;
+
+    @Column(name = "document_url", columnDefinition = "text")
+    private String documentUrl;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reviewed_by")
+    private UserDetails reviewedBy;
+
+    @Column(name = "reviewed_at")
+    private OffsetDateTime reviewedAt;//as it is generated automatically by the database, we don't need a setter method
+
+    @Column(name = "reviewer_comments", columnDefinition = "text")
+    private String reviewerComments;
+
+
 
     // Getters and Setters...
-    public Integer getUserid() { return userid; }
-    public void setUserid(Integer userid) { this.userid = userid; }
+    public String getUserid() { return userid; }
+    public void setUserid(String userid) { this.userid = userid; }
 
     public String getFullname() { return fullname; }
     public void setFullname(String fullname) { this.fullname = fullname; }
@@ -640,6 +1797,58 @@ public class UserDetails {
 
     public OffsetDateTime getCreatedat() { return createdat; }
     public OffsetDateTime getUpdatedAt() { return updatedAt; }
+
+    public String getDocumentverificationstatus() {
+        return documentverificationstatus;
+    }public void setDocumentverificationstatus(String documentverificationstatus) {
+        this.documentverificationstatus = documentverificationstatus;
+    }
+
+    public String getLicensenumber() { return licensenumber; }
+    public void setLicensenumber(String licensenumber) { this.licensenumber = licensenumber; }
+
+    public String getDocumentUrl() { return documentUrl; }
+    public void setDocumentUrl(String documentUrl) { this.documentUrl = documentUrl; }
+
+    public UserDetails getReviewedBy() { return reviewedBy; }
+    public void setReviewedBy(UserDetails reviewedBy) { this.reviewedBy = reviewedBy; }
+
+    public String getReviewerComments() {
+        return reviewerComments;
+    }public void setReviewerComments(String reviewerComments) {
+        this.reviewerComments = reviewerComments;
+    }
+
+    public OffsetDateTime getReviewedAt() {
+        return reviewedAt;
+    }
+    public void setReviewedAt(OffsetDateTime reviewedAt) {
+        this.reviewedAt = reviewedAt;
+    }
+
+    public String getOrganizationName() {
+        return organizationName;
+    }public void setOrganizationName(String organizationName) {
+        this.organizationName = organizationName;
+    }
+
+    public String getContactPersonName() {
+        return contactPersonName;
+    }public void setContactPersonName(String contactPersonName) {
+        this.contactPersonName = contactPersonName;
+    }
+
+    public String getContactPersonPhone() {
+        return contactPersonPhone;
+    }public void setContactPersonPhone(String contactPersonPhone) {
+        this.contactPersonPhone = contactPersonPhone;
+    }
+
+    public String getRegisteredAddress() {
+        return registeredAddress;
+    }public void setRegisteredAddress(String registeredAddress) {
+        this.registeredAddress = registeredAddress;
+    }
 }
 
 ### FILE: UserRole.java

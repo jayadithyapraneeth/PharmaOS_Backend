@@ -1,5 +1,6 @@
 package com.springboot.pharmaos.pharmaos_backend.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -10,13 +11,15 @@ import java.util.List;
 
 @Entity
 @Table(name = "mproductdetails")
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "passwordHash"})
 public class MProductDetails {
-    @Id
-    @Column(name = "productid", length = 50)
-    private String productid;
+
+    @EmbeddedId
+    private MProductDetailsId id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "manufacturerid", nullable = false)
+    @JoinColumn(name = "manufacturerid", insertable = false, updatable = false)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "passwordHash"})
     private UserDetails manufacturer;
 
     @Column(name = "productname", nullable = false, length = 100)
@@ -62,22 +65,126 @@ public class MProductDetails {
     @Column(name = "updatedat", insertable = false, updatable = false)
     private OffsetDateTime updatedat;
 
-    // Getters and Setters...
-    public String getProductid() { return productid; }
-    public void setProductid(String productid) { this.productid = productid; }
+    public MProductDetails() {}
 
-    public UserDetails getManufacturer() { return manufacturer; }
-    public void setManufacturer(UserDetails manufacturer) { this.manufacturer = manufacturer; }
+    public MProductDetailsId getId() {
+        return id;
+    }
 
-    public String getProductname() { return productname; }
-    public void setProductname(String productname) { this.productname = productname; }
+    public void setId(MProductDetailsId id) {
+        this.id = id;
+    }
 
-    public String getCasnumber() { return casnumber; }
-    public void setCasnumber(String casnumber) { this.casnumber = casnumber; }
+    public UserDetails getManufacturer() {
+        return manufacturer;
+    }
 
-    public BigDecimal getUnitprice() { return unitprice; }
-    public void setUnitprice(BigDecimal unitprice) { this.unitprice = unitprice; }
+    public void setManufacturer(UserDetails manufacturer) {
+        this.manufacturer = manufacturer;
+    }
 
-    public List<String> getRegulatorycertificates() { return regulatorycertificates; }
-    public void setRegulatorycertificates(List<String> regulatorycertificates) { this.regulatorycertificates = regulatorycertificates; }
+    public String getProductname() {
+        return productname;
+    }
+
+    public void setProductname(String productname) {
+        this.productname = productname;
+    }
+
+    public String getCasnumber() {
+        return casnumber;
+    }
+
+    public void setCasnumber(String casnumber) {
+        this.casnumber = casnumber;
+    }
+
+    public String getDrugstrength() {
+        return drugstrength;
+    }
+
+    public void setDrugstrength(String drugstrength) {
+        this.drugstrength = drugstrength;
+    }
+
+    public String getDosageform() {
+        return dosageform;
+    }
+
+    public void setDosageform(String dosageform) {
+        this.dosageform = dosageform;
+    }
+
+    public String getChemicalgrade() {
+        return chemicalgrade;
+    }
+
+    public void setChemicalgrade(String chemicalgrade) {
+        this.chemicalgrade = chemicalgrade;
+    }
+
+    public BigDecimal getPuritypercentage() {
+        return puritypercentage;
+    }
+
+    public void setPuritypercentage(BigDecimal puritypercentage) {
+        this.puritypercentage = puritypercentage;
+    }
+
+    public BigDecimal getUnitprice() {
+        return unitprice;
+    }
+
+    public void setUnitprice(BigDecimal unitprice) {
+        this.unitprice = unitprice;
+    }
+
+    public Integer getMinorderquantity() {
+        return minorderquantity;
+    }
+
+    public void setMinorderquantity(Integer minorderquantity) {
+        this.minorderquantity = minorderquantity;
+    }
+
+    public Integer getAvailablequantity() {
+        return availablequantity;
+    }
+
+    public void setAvailablequantity(Integer availablequantity) {
+        this.availablequantity = availablequantity;
+    }
+
+    public Boolean getAvailabilitystatus() {
+        return availabilitystatus;
+    }
+
+    public void setAvailabilitystatus(Boolean availabilitystatus) {
+        this.availabilitystatus = availabilitystatus;
+    }
+
+    public Integer getLeadtimedays() {
+        return leadtimedays;
+    }
+
+    public void setLeadtimedays(Integer leadtimedays) {
+        this.leadtimedays = leadtimedays;
+    }
+
+    public List<String> getRegulatorycertificates() {
+        return regulatorycertificates;
+    }
+
+    public void setRegulatorycertificates(List<String> regulatorycertificates) {
+        this.regulatorycertificates = regulatorycertificates;
+    }
+
+    public OffsetDateTime getCreatedat() {
+        return createdat;
+    }
+
+    public OffsetDateTime getUpdatedat() {
+        return updatedat;
+    }
+
 }

@@ -1,68 +1,354 @@
-﻿### FILE: OrderController.java
+﻿### FILE: AdminController.java
 package com.springboot.pharmaos.pharmaos_backend.controller;
 
-import com.springboot.pharmaos.pharmaos_backend.dto.OrderRequestDTO;
-import com.springboot.pharmaos.pharmaos_backend.entity.OrderHistory;
-import com.springboot.pharmaos.pharmaos_backend.entity.OrderStatus;
-import com.springboot.pharmaos.pharmaos_backend.service.OrderService;
-import org.springframework.http.HttpStatus;
+import com.springboot.pharmaos.pharmaos_backend.dto.DocumentReviewDTO;
+import com.springboot.pharmaos.pharmaos_backend.entity.UserDetails;
+import com.springboot.pharmaos.pharmaos_backend.service.AdminService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 @RestController
+@RequestMapping("/api/pharmaos1/admin")
+public class AdminController {
+
+    private final AdminService adminService;
+
+    public AdminController(AdminService adminService) {
+        this.adminService = adminService;
+    }
+
+    @GetMapping("/pending-approvals")
+    public ResponseEntity<List<UserDetails>> getPendingApprovals() {
+        return ResponseEntity.ok(adminService.getPendingApprovals());
+    }
+
+    @PostMapping("/users/{userId}/approve")
+    public ResponseEntity<UserDetails> approveUser(
+            @PathVariable("userId") String userId,
+            @RequestBody DocumentReviewDTO reviewDTO) {
+        UserDetails updatedUser = adminService.approveUserAccount(userId, reviewDTO.reviewerId(), reviewDTO.reviewerComments());
+        return ResponseEntity.ok(updatedUser);
+    }
+
+    @PostMapping("/users/{userId}/reject")
+    public ResponseEntity<UserDetails> rejectUser(
+            @PathVariable("userId") String userId,
+            @RequestBody DocumentReviewDTO reviewDTO) {
+        UserDetails updatedUser = adminService.rejectUserAccount(userId, reviewDTO.reviewerId(), reviewDTO.reviewerComments());
+        return ResponseEntity.ok(updatedUser);
+    }
+
+    @PatchMapping("/users/{userId}/document-status")
+    public ResponseEntity<UserDetails> updateDocumentStatus(
+            @PathVariable("userId") String userId,
+            @RequestBody DocumentReviewDTO reviewDTO) {
+        UserDetails updatedUser = adminService.updateVerificationStatusOnly(userId, reviewDTO.status(), reviewDTO.reviewerComments());
+        return ResponseEntity.ok(updatedUser);
+    }
+}
+
+### FILE: AuthController.java
+package com.springboot.pharmaos.pharmaos_backend.controller;
+
+import com.springboot.pharmaos.pharmaos_backend.dto.LoginDTO;
+import com.springboot.pharmaos.pharmaos_backend.dto.TokenResponseDTO;
+import com.springboot.pharmaos.pharmaos_backend.entity.UserDetails;
+import com.springboot.pharmaos.pharmaos_backend.service.AuthService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/pharmaos1/auth")
+public class AuthController {//Auth controller (meant for authentication) is different from User controller(meant for managing user details)
+
+    private final AuthService authService;
+
+    public AuthController(AuthService authService) {
+        this.authService = authService;
+    }
+
+    @PostMapping("/register")
+    public ResponseEntity<UserDetails> register(@RequestBody UserDetails userDetails) {
+        UserDetails registeredUser = authService.register(userDetails);
+        return ResponseEntity.status(HttpStatus.CREATED).body(registeredUser);
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<TokenResponseDTO> login(
+            @RequestBody LoginDTO loginDTO,
+            @RequestHeader(value = "User-Agent", required = false) String deviceInfo) {
+        TokenResponseDTO tokenResponse = authService.login(loginDTO, deviceInfo);
+        return ResponseEntity.ok(tokenResponse);
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<TokenResponseDTO> refreshToken(
+            @RequestBody Map<String, String> requestBody,
+            @RequestHeader(value = "User-Agent", required = false) String deviceInfo) {
+        String rawRefreshToken = requestBody.get("refreshToken");
+        if (rawRefreshToken == null) {
+            return ResponseEntity.badRequest().build();
+        }
+        TokenResponseDTO tokenResponse = authService.refreshAccessToken(rawRefreshToken, deviceInfo);
+        return ResponseEntity.ok(tokenResponse);
+    }
+}
+
+
+### FILE: InventoryController.java
+package com.springboot.pharmaos.pharmaos_backend.controller;
+
+import com.springboot.pharmaos.pharmaos_backend.dto.BatchRequestDTO;
+import com.springboot.pharmaos.pharmaos_backend.dto.BatchResponseDTO;
+import com.springboot.pharmaos.pharmaos_backend.dto.InventorySummaryDTO;
+import com.springboot.pharmaos.pharmaos_backend.service.InventoryService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/pharmaos1/inventory")
+public class InventoryController {
+
+    private final InventoryService inventoryService;
+
+    public InventoryController(InventoryService inventoryService) {
+        this.inventoryService = inventoryService;
+    }
+
+    // 1. Ingest / Add Batch Endpoint
+    @PostMapping("/batches")
+    public ResponseEntity<BatchResponseDTO> addBatch(
+            Authentication authentication,
+            @RequestBody BatchRequestDTO batchDTO) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        BatchResponseDTO response = inventoryService.addBatch(authenticatedUserId, batchDTO);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    // 2. List Seller's Batches
+    @GetMapping("/batches")
+    public ResponseEntity<List<BatchResponseDTO>> getSellerBatches(Authentication authentication) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        return ResponseEntity.ok(inventoryService.getSellerBatches(authenticatedUserId));
+    }
+
+    // 3. List Batches for Specific Product
+    @GetMapping("/batches/{productId}")
+    public ResponseEntity<List<BatchResponseDTO>> getBatchesForProduct(
+            Authentication authentication,
+            @PathVariable("productId") String productId) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        return ResponseEntity.ok(inventoryService.getBatchesForProduct(authenticatedUserId, productId));
+    }
+
+    // 4. Remove Unreserved Batch Endpoint
+    @DeleteMapping("/batches")
+    public ResponseEntity<Void> removeBatch(
+            Authentication authentication,
+            @RequestParam("productId") String productId,
+            @RequestParam("batchNumber") String batchNumber,
+            @RequestParam(value = "unregisteredManufacturerName", required = false, defaultValue = "Primary_Source") String unregisteredManufacturerName) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        inventoryService.removeBatch(authenticatedUserId, productId, batchNumber, unregisteredManufacturerName);
+        return ResponseEntity.noContent().build();
+    }
+
+    // 5. Seller Inventory Breakdown Summary Endpoint
+    @GetMapping("/summary")
+    public ResponseEntity<List<InventorySummaryDTO>> getInventorySummary(Authentication authentication) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        return ResponseEntity.ok(inventoryService.getSellerInventorySummary(authenticatedUserId));
+    }
+}
+
+### FILE: OrderController.java
+package com.springboot.pharmaos.pharmaos_backend.controller;
+
+import com.springboot.pharmaos.pharmaos_backend.dto.*;
+import com.springboot.pharmaos.pharmaos_backend.entity.*;
+import com.springboot.pharmaos.pharmaos_backend.service.OrderService;
+import com.springboot.pharmaos.pharmaos_backend.service.ReturnService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+
+@RestController
 @RequestMapping("/api/pharmaos1/orders")
 public class OrderController {
 
     private final OrderService orderService;
+    private final ReturnService returnService;
 
-    public OrderController(OrderService orderService) {
+    public OrderController(OrderService orderService, ReturnService returnService) {
         this.orderService = orderService;
+        this.returnService = returnService;
     }
 
-    // Post order statelessly from Android client
-    @PostMapping
-    public ResponseEntity<OrderHistory> placeOrder(@RequestBody OrderRequestDTO orderDTO) {
-        OrderHistory newOrder = orderService.placeOrder(orderDTO);
-        if(newOrder == null){
-            return ResponseEntity.status(404).body(null);
-        }
-        return ResponseEntity.status(HttpStatus.CREATED).body(newOrder);
+    // 1. Multi-Seller Grouped Checkout Endpoint
+    @PostMapping("/checkout")
+    public ResponseEntity<CheckoutResponseDTO> processCheckout(
+            Authentication authentication,
+            @RequestBody CheckoutRequestDTO checkoutDTO) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        CheckoutResponseDTO response = orderService.processGroupedCheckout(authenticatedUserId, checkoutDTO);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    // Retrieve order details by ID
+    // 2. Fetch Order Details by Composite Key
     @GetMapping("/{orderId}")
-    public ResponseEntity<OrderHistory> getOrderById(@PathVariable("orderId") Integer orderId) {
-        return ResponseEntity.ok(orderService.getOrderById(orderId));
+    public ResponseEntity<OrderHistory> getOrderById(
+            @PathVariable("orderId") String orderId,
+            @RequestParam("sellerId") String sellerId) {
+        OrderHistoryId id = new OrderHistoryId(orderId, sellerId);
+        return ResponseEntity.ok(orderService.getOrderById(id));
     }
 
-    // Retrieve order history for a specific Stockist/Buyer
+    // 3. Retrieve Order History for Buyer
     @GetMapping("/buyer/{buyerId}")
-    public ResponseEntity<List<OrderHistory>> getOrderHistoryForBuyer(@PathVariable("buyerId") Integer buyerId) {
+    public ResponseEntity<List<OrderHistory>> getOrderHistoryForBuyer(@PathVariable("buyerId") String buyerId) {
         return ResponseEntity.ok(orderService.getOrderHistoryForBuyer(buyerId));
     }
 
-    // Update order status (Admin / Seller action)
-    @PatchMapping("/{orderId}/status")//it is for partial updates
-    public ResponseEntity<OrderHistory> updateOrderStatus(
-            @PathVariable("orderId") Integer orderId,
-            @RequestParam("status") OrderStatus status) {
-        return ResponseEntity.ok(orderService.updateOrderStatus(orderId, status));
+    // 4. Retrieve Incoming Orders for Seller
+    @GetMapping("/seller/{sellerId}")
+    public ResponseEntity<List<OrderHistory>> getOrderHistoryForSeller(@PathVariable("sellerId") String sellerId) {
+        return ResponseEntity.ok(orderService.getOrderHistoryForSeller(sellerId));
     }
+
+    // 5. Update Seller Package Status (Seller / Admin Action)
+    @PatchMapping("/{orderId}/status")
+    public ResponseEntity<OrderPackageResponseDTO> updatePackageStatus(
+            Authentication authentication,
+            @PathVariable("orderId") String orderId,
+            @RequestParam("sellerId") String sellerId,
+            @RequestParam("status") OrderStatus newStatus,
+            @RequestParam("cancellationReason") String cancellationReason) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        OrderPackageResponseDTO updated = orderService.updatePackageStatus(authenticatedUserId, orderId, sellerId, newStatus, cancellationReason);
+        return ResponseEntity.ok(updated);
+    }
+
+    // 6. Return Request Endpoint
+    @PostMapping("/returns")
+    public ResponseEntity<ReturnedOrders> requestReturn(
+            Authentication authentication,
+            @RequestBody ReturnOrderRequestDTO returnDTO) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        ReturnedOrders returnRecord = returnService.requestReturn(authenticatedUserId, returnDTO);
+        return ResponseEntity.status(HttpStatus.CREATED).body(returnRecord);
+    }
+
+    @GetMapping("/returns/buyer/{buyerId}")
+    public ResponseEntity<List<ReturnedOrders>> getReturnsForBuyer(
+            Authentication authentication,
+            @PathVariable("buyerId") String buyerId) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        List<ReturnedOrders> buyerReturns = returnService.getReturnsForBuyer(authenticatedUserId, buyerId);
+        return ResponseEntity.ok(buyerReturns);
+    }
+
+    @GetMapping("/returns/seller/{sellerId}")
+    public ResponseEntity<List<ReturnedOrders>> getReturnsForSeller(
+            Authentication authentication,
+            @PathVariable("sellerId") String sellerId) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        List<ReturnedOrders> sellerReturns = returnService.getReturnsForSeller(authenticatedUserId, sellerId);
+        return ResponseEntity.ok(sellerReturns);
+    }
+
+    @PatchMapping("/returns/{returnId}/status")
+    public ResponseEntity<ReturnedOrders> updateReturnStatus(
+            Authentication authentication,
+            @PathVariable("returnId") Long returnId,
+            @RequestParam("status") ReturnStatus status,
+            @RequestParam(name = "comments", required = false) String comments) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        ReturnedOrders updated = returnService.updateReturnStatus(authenticatedUserId, returnId, status, comments);
+        return ResponseEntity.ok(updated);
+    }
+
 }
+
+
+
+
+//@RestController
+//@RequestMapping("/api/pharmaos1/orders")
+//public class OrderController {
+//
+//    private final OrderService orderService;
+//
+//    public OrderController(OrderService orderService) {
+//        this.orderService = orderService;
+//    }
+//
+//    // Post order statelessly from Android client
+//    @PostMapping("newOrder")
+//    public ResponseEntity<OrderHistory> placeOrder(@RequestBody OrderRequestDTO orderDTO) {
+//        OrderHistory newOrder = orderService.placeOrder(orderDTO);
+//        if(newOrder == null){
+//            return ResponseEntity.status(404).body(null);
+//        }
+//        return ResponseEntity.status(HttpStatus.CREATED).body(newOrder);
+//    }
+//
+//    @PostMapping("/returns")
+//    public ResponseEntity<ReturnedOrders> returnOrder(@RequestBody ReturnOrderRequestDTO returnDTO) {
+//        ReturnedOrders returnRecord = orderService.returnOrder(returnDTO);
+//        return ResponseEntity.status(HttpStatus.CREATED).body(returnRecord);
+//    }
+//
+//    // Retrieve order details by ID
+//    @GetMapping("/{orderId}")
+//    public ResponseEntity<OrderHistory> getOrderById(@PathVariable("orderId") String orderId, @RequestParam("sellerId") String sellerId) {//we definitely need these two parameters, unless we cannot publish the OrderHistoryId to fetch the record
+//        return ResponseEntity.ok(orderService.getOrderById(new OrderHistoryId(orderId, sellerId)));
+//    }
+//
+//    // Retrieve order history for a specific Stockist/Buyer
+//    @GetMapping("/buyer/{buyerId}")
+//    public ResponseEntity<List<OrderHistory>> getOrderHistoryForBuyer(@PathVariable("buyerId") String buyerId) {
+//        return ResponseEntity.ok(orderService.getOrderHistoryForBuyer(buyerId));
+//    }
+//
+//    // Update order status (Admin / Seller action)
+//    @PatchMapping("/{orderId}/status")//it is for partial updates
+//    public ResponseEntity<OrderHistory> updateOrderStatus(@PathVariable("orderId") OrderHistoryId orderId, @RequestParam("status") OrderStatus status) {
+//        return ResponseEntity.ok(orderService.updateOrderStatus(orderId, status));
+//    }
+//}
 
 ### FILE: ProductCatalogController.java
 package com.springboot.pharmaos.pharmaos_backend.controller;
 
+import com.springboot.pharmaos.pharmaos_backend.dto.BProductRequestDTO;
+import com.springboot.pharmaos.pharmaos_backend.dto.BProductResponseDTO;
+import com.springboot.pharmaos.pharmaos_backend.dto.MProductRequestDTO;
+import com.springboot.pharmaos.pharmaos_backend.dto.MProductResponseDTO;
 import com.springboot.pharmaos.pharmaos_backend.dto.projection.BrandComparisonProjection;
 import com.springboot.pharmaos.pharmaos_backend.dto.projection.FactoryProductDetailProjection;
 import com.springboot.pharmaos.pharmaos_backend.dto.projection.GenericMaterialSummaryProjection;
 import com.springboot.pharmaos.pharmaos_backend.dto.projection.GenericSaltExplorationProjection;
+import com.springboot.pharmaos.pharmaos_backend.entity.DynamicStockRecordView;
 import com.springboot.pharmaos.pharmaos_backend.service.ProductCatalogService;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -70,60 +356,176 @@ import java.util.Map;
 @RequestMapping("/api/pharmaos1/products")
 public class ProductCatalogController {
 
-    private final ProductCatalogService catalogService;
+    private final ProductCatalogService productCatalogService;
 
     public ProductCatalogController(ProductCatalogService catalogService) {
-        this.catalogService = catalogService;
+        this.productCatalogService = catalogService;
     }
 
-    // Endpoint for Brand role: Generic material bulk availability check
+    // =========================================================================
+    // BRAND CATALOGUE REST ENDPOINTS
+    // =========================================================================
+
+    @PostMapping("/brand")
+    public ResponseEntity<BProductResponseDTO> createBrandProduct(
+            Authentication authentication,
+            @RequestBody BProductRequestDTO dto) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        BProductResponseDTO response = productCatalogService.createBrandProduct(authenticatedUserId, dto);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PatchMapping("/brand/{productId}")
+    public ResponseEntity<BProductResponseDTO> patchBrandProduct(
+            Authentication authentication,
+            @PathVariable("productId") String productId,
+            @RequestBody BProductRequestDTO dto) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        BProductResponseDTO response = productCatalogService.patchBrandProduct(authenticatedUserId, productId, dto);
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/brand")
+    public ResponseEntity<List<BProductResponseDTO>> getBrandProducts(Authentication authentication) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        return ResponseEntity.ok(productCatalogService.getBrandProducts(authenticatedUserId));
+    }
+
+    @GetMapping("/brand/{productId}")
+    public ResponseEntity<BProductResponseDTO> getBrandProductById(
+            Authentication authentication,
+            @PathVariable("productId") String productId) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        return ResponseEntity.ok(productCatalogService.getBrandProductById(authenticatedUserId, productId));
+    }
+
+    // =========================================================================
+    // MANUFACTURER CATALOGUE REST ENDPOINTS
+    // =========================================================================
+
+    @PostMapping("/manufacturer")
+    public ResponseEntity<MProductResponseDTO> createManufacturerProduct(
+            Authentication authentication,
+            @RequestBody MProductRequestDTO dto) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        MProductResponseDTO response = productCatalogService.createManufacturerProduct(authenticatedUserId, dto);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PatchMapping("/manufacturer/{productId}")
+    public ResponseEntity<MProductResponseDTO> patchManufacturerProduct(
+            Authentication authentication,
+            @PathVariable("productId") String productId,
+            @RequestBody MProductRequestDTO dto) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        MProductResponseDTO response = productCatalogService.patchManufacturerProduct(authenticatedUserId, productId, dto);
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/manufacturer")
+    public ResponseEntity<List<MProductResponseDTO>> getManufacturerProducts(Authentication authentication) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        return ResponseEntity.ok(productCatalogService.getManufacturerProducts(authenticatedUserId));
+    }
+
+    @GetMapping("/manufacturer/{productId}")
+    public ResponseEntity<MProductResponseDTO> getManufacturerProductById(
+            Authentication authentication,
+            @PathVariable("productId") String productId) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        return ResponseEntity.ok(productCatalogService.getManufacturerProductById(authenticatedUserId, productId));
+    }
+
+    // =========================================================================
+    // MARKETPLACE DISCOVERY & STOCK CHECK ENDPOINTS
+    // =========================================================================
+
     @GetMapping("/generic-materials")
     public ResponseEntity<List<GenericMaterialSummaryProjection>> getGenericMaterialSummaries() {
-        return ResponseEntity.ok(catalogService.getGenericMaterialSummaries());
+        return ResponseEntity.ok(productCatalogService.getGenericMaterialSummaries());
     }
 
-    // Endpoint for Brand role: Factory offers for a generic material name
-    @GetMapping("/factory-offers")//or manufacturers offers
+    @GetMapping("/factory-offers")
     public ResponseEntity<List<FactoryProductDetailProjection>> getFactoryOffers(@RequestParam("productName") String productName) {
-        return ResponseEntity.ok(catalogService.getFactoryOffersForProduct(productName));
+        return ResponseEntity.ok(productCatalogService.getFactoryOffersForProduct(productName));
     }
 
-    // Endpoint for Stockist role: Salt composition market exploration, not just product exploration, so it includes comparison between brands, drug strength, form, and total stock available
-    @GetMapping("/salt-exploration")
+    @GetMapping("/salt-exploration")//product exploration
     public ResponseEntity<List<GenericSaltExplorationProjection>> exploreProductsBySaltComposition() {
-        return ResponseEntity.ok(catalogService.exploreProductsBySaltComposition());
+        return ResponseEntity.ok(productCatalogService.exploreProductsBySaltComposition());
     }
 
-    // Endpoint for Stockist role: Brand comparison for clicked salt formulation (when a form and strength is selected for purchase-exploration, different brands will be compared with prices and stock availability)
     @GetMapping("/brand-comparison")
     public ResponseEntity<List<BrandComparisonProjection>> compareBrands(
             @RequestParam("saltComposition") String saltComposition,
             @RequestParam("drugStrength") Short drugStrength,
             @RequestParam("dosageForm") String dosageForm) {
-        return ResponseEntity.ok(catalogService.compareBrandsForFormulation(saltComposition, drugStrength, dosageForm));
+        return ResponseEntity.ok(productCatalogService.compareBrandsForFormulation(saltComposition, drugStrength, dosageForm));
     }
 
-    // Endpoint for Checkout Verification: Dynamic stock check
-    @GetMapping("/{productId}/available-stock")//this endpoint will be used by two roles: Stockist & Brand
+    @GetMapping("/{productId}/available-stock")
     public ResponseEntity<Map<String, Object>> getAvailableStock(@PathVariable("productId") String productId) {
-        Long availableStock = catalogService.checkAvailableStock(productId);
+        Long availableStock = productCatalogService.checkAvailableStock(productId);
         return ResponseEntity.ok(Map.of(
                 "productId", productId,
                 "availableQuantity", availableStock
         ));
     }
+
+
+    @GetMapping("/factory-offers-by-spec")
+    public ResponseEntity<List<FactoryProductDetailProjection>> getFactoryOffersBySpec(
+            @RequestParam(name = "casNumber", required = false) String casNumber,
+            @RequestParam(name = "chemicalGrade", required = false) String chemicalGrade,
+            @RequestParam(name = "purityPercentage", required = false) BigDecimal purityPercentage,
+            @RequestParam(name = "dosageForm", required = false) String dosageForm) {
+        List<FactoryProductDetailProjection> offers = productCatalogService.getFactoryOffersBySpec(
+                casNumber, chemicalGrade, purityPercentage, dosageForm
+        );
+        return ResponseEntity.ok(offers);
+    }
+
+    @GetMapping("/seller-stock")
+    public ResponseEntity<Map<String, Object>> getSellerAvailableStock(
+            @RequestParam("sellerId") String sellerId,
+            @RequestParam("productId") String productId) {
+        Long qty = productCatalogService.checkAvailableStockForSeller(sellerId, productId);
+        return ResponseEntity.ok(Map.of("sellerId", sellerId, "productId", productId, "availableQuantity", qty));
+    }
+
+    @GetMapping("/low-stock-alerts")
+    public ResponseEntity<List<DynamicStockRecordView>> getLowStockAlerts(Authentication authentication) {
+        String authenticatedUserId = (String) authentication.getPrincipal();
+        return ResponseEntity.ok(productCatalogService.getLowStockAlertsForSeller(authenticatedUserId));
+    }
 }
+
+    //Add/Update Brand Products
+//    @PostMapping("/brand/offers")
+//    public ResponseEntity<BProductDetails> addOrUpdateBrandOffer(@RequestBody BProductDetails bProduct) {
+//        BProductDetails savedProduct = productCatalogService.saveOrUpdateBrandProduct(bProduct);
+//        return ResponseEntity.status(HttpStatus.CREATED).body(savedProduct);
+//    }
+//
+//    //Add/Update Manufacturer Products
+//    @PostMapping("/manufacturer/offers")
+//    public ResponseEntity<MProductDetails> addOrUpdateManufacturerOffer(@RequestBody MProductDetails mProduct) {
+//        MProductDetails savedProduct = productCatalogService.saveOrUpdateManufacturerProduct(mProduct);
+//        return ResponseEntity.status(HttpStatus.CREATED).body(savedProduct);
+//    }
+//
+//}
 
 ### FILE: UserController.java
 package com.springboot.pharmaos.pharmaos_backend.controller;
 
 import com.springboot.pharmaos.pharmaos_backend.dto.LoginDTO;
+import com.springboot.pharmaos.pharmaos_backend.dto.PasswordResetRequestDTO;
 import com.springboot.pharmaos.pharmaos_backend.dto.UserDTO;
 import com.springboot.pharmaos.pharmaos_backend.entity.DocumentVerificationStatus;
 import com.springboot.pharmaos.pharmaos_backend.entity.UserDetails;
 import com.springboot.pharmaos.pharmaos_backend.entity.UserRole;
 import com.springboot.pharmaos.pharmaos_backend.service.UserService;
-import org.apache.catalina.User;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -138,47 +540,71 @@ public class UserController {
         this.userService = userService;
     }
 
-    @GetMapping("/profile/{userId}")//later on, we just receive the temporary auth token only, not the credentials
-    public ResponseEntity<UserDTO> getUserProfile(@RequestBody LoginDTO loginDTO) {//currently we are not hashing the password, it is a later implementation
+//    @PostMapping("/login")
+//    public ResponseEntity<UserDTO> login(@RequestBody LoginDTO loginDTO) {
+//        if (userService.authenticateUser(loginDTO)) {
+//            return userService.getUserProfile(Integer.parseInt(loginDTO.userId()))
+//                    .map(ResponseEntity::ok)
+//                    .orElseGet(() -> ResponseEntity.notFound().build());
+//        }
+//        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+//    }
 
-        if(userService.authenticateUser(loginDTO)){//the token will be authenticated
-            return userService.getUserProfile(Integer.parseInt(loginDTO.userId()))//currently the userID is formatted as integer, later on ot will be changed to a templated string
-                    .map(ResponseEntity::ok)
-                    .orElseGet(() -> ResponseEntity.notFound().build());
-        }else{
-            return ResponseEntity.status(404).body(null);//since the status is not OK, the app won't try to fetch info from the null value
-        }
-    }
+//    @GetMapping("/profile/{userId}")//later on, we just receive the temporary auth token only, not the credentials
+//    public ResponseEntity<UserDTO> getUserProfile(@RequestBody LoginDTO loginDTO) {//currently we are not hashing the password, it is a later implementation
+//        if(userService.authenticateUser(loginDTO)){//the token will be authenticated
+//            return userService.getUserProfile(Integer.parseInt(loginDTO.userId()))//currently the userID is formatted as integer, later on ot will be changed to a templated string
+//                    .map(ResponseEntity::ok)
+//                    .orElseGet(() -> ResponseEntity.notFound().build());
+//        }else{
+//            return ResponseEntity.status(404).body(null);//since the status is not OK, the app won't try to fetch info from the null value
+//        }
+//    }
+//
+//    @PostMapping("/register")
+//    public ResponseEntity<UserDetails> registerUser(@RequestBody UserDetails userDetails) {
+//        UserDetails registeredUser = userService.registerUser(userDetails);
+//        return ResponseEntity.status(HttpStatus.CREATED).body(registeredUser);
+//    }
+//
+//    @PatchMapping("/profile/{userId}")
+//    public ResponseEntity<UserDetails> updateUserProfile(@PathVariable("userId") String userId, @RequestBody UserDetails updatedInfo) {
+//        return ResponseEntity.ok(userService.updateUserProfile(Integer.parseInt(userId), updatedInfo));//after transforming userId to formatted string, we will skip converting it to integer
+//    }
+//
+//    @PostMapping("/password-reset")
+//    public ResponseEntity<String> passwordReset(@RequestBody PasswordResetRequestDTO resetRequest) {
+//        boolean success = userService.resetPassword(resetRequest);
+//        if (success) {
+//            return ResponseEntity.ok("Password reset successfully.");
+//        }
+//        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid credentials or email.");
+//    }
 
-    @PostMapping("/register")
-    public ResponseEntity<UserDetails> registerUser(@RequestBody UserDetails userDetails) {
-        UserDetails registeredUser = userService.registerUser(userDetails);
-        return ResponseEntity.status(HttpStatus.CREATED).body(registeredUser);
-    }
 
     //based on the role of the user, only few documents will be available for review, remaining will be NULL
     //because it is better to have three different methods, than a single method with three if statements.
-    @PostMapping("/msubmitdocuments")
-    public ResponseEntity<DocumentVerificationStatus> mSubmitLegalDocuments(@RequestBody LegalDocumentVerification documents){//manufacturer
-        return userService.verifyLegalDocumentsM(documents);
-    }
-
-    @PostMapping("/bsubmitdocuments")
-    public ResponseEntity<DocumentVerificationStatus> bSubmitLegalDocuments(@RequestBody LegalDocumentVerification documents){
-        return userService.verifyLegalDocumentsB(documents);
-    }
-
-    @PostMapping("/ssubmitdocuments")
-    public ResponseEntity<DocumentVerificationStatus> sSubmitLegalDocuments(@RequestBody LegalDocumentVerification documents){
-        return userService.verifyLegalDocumentsS(documents);
-    }
-
-    @GetMapping("/trackDocumentVerification/{role}")
-    public ResponseEntity<DocumentVerificationStatus> getDocumentVerificationStatus(@PathVariable UserRole role){//token check will be done automatically in the background
-        //userId will be fetched from the JWT
-        String userId = "userID";
-        return userService.trackDocumentVerificationProgress(userId);
-    }
+//    @PostMapping("/msubmitdocuments")
+//    public ResponseEntity<DocumentVerificationStatus> mSubmitLegalDocuments(@RequestBody LegalDocumentVerification documents){//manufacturer
+//        return userService.verifyLegalDocumentsM(documents);
+//    }
+//
+//    @PostMapping("/bsubmitdocuments")
+//    public ResponseEntity<DocumentVerificationStatus> bSubmitLegalDocuments(@RequestBody LegalDocumentVerification documents){
+//        return userService.verifyLegalDocumentsB(documents);
+//    }
+//
+//    @PostMapping("/ssubmitdocuments")
+//    public ResponseEntity<DocumentVerificationStatus> sSubmitLegalDocuments(@RequestBody LegalDocumentVerification documents){
+//        return userService.verifyLegalDocumentsS(documents);
+//    }
+//
+//    @GetMapping("/trackDocumentVerification/{role}")
+//    public ResponseEntity<DocumentVerificationStatus> getDocumentVerificationStatus(@PathVariable UserRole role){//token check will be done automatically in the background
+//        //userId will be fetched from the JWT
+//        String userId = "userID";
+//        return userService.trackDocumentVerificationProgress(userId);
+//    }
 
 }
 

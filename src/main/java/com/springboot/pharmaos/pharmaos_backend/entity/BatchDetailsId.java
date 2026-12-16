@@ -7,14 +7,14 @@ import java.util.Objects;
 @Embeddable
 public class BatchDetailsId {//this is a composite primary key
 
-    private Integer supplierid;
+    private String supplierid;//it is the sellerid
     private String productid;
     private String batchnumber;
     private String unregisteredmanufacturername;
 
     public BatchDetailsId() {}
 
-    public BatchDetailsId(Integer supplierid, String productid, String batchnumber, String unregisteredmanufacturername) {
+    public BatchDetailsId(String supplierid, String productid, String batchnumber, String unregisteredmanufacturername) {
         this.supplierid = supplierid;
         this.productid = productid;
         this.batchnumber = batchnumber;
@@ -22,8 +22,8 @@ public class BatchDetailsId {//this is a composite primary key
     }
 
     // Getters, Setters, equals(), and hashCode()
-    public Integer getSupplierid() { return supplierid; }
-    public void setSupplierid(Integer supplierid) { this.supplierid = supplierid; }
+    public String getSupplierid() { return supplierid; }
+    public void setSupplierid(String supplierid) { this.supplierid = supplierid; }
 
     public String getProductid() { return productid; }
     public void setProductid(String productid) { this.productid = productid; }

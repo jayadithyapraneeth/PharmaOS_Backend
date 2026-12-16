@@ -1,0 +1,224 @@
+Based on the Entities and Views I have created, I have made some querying strategies to use in the application functionalities: 
+
+"##For Brands:
+
+
+product exploration screen:
+SELECT
+    TRIM(m.casnumber) AS cas_number,
+    INITCAP(MIN(TRIM(m.productname))) AS generic_material,
+    UPPER(TRIM(m.chemicalgrade)) AS chemical_grade,
+    m.puritypercentage,
+    INITCAP(TRIM(m.dosageform)) AS dosage_form,
+    SUM(v.aggregatequantity) AS total_bulk_available,
+    COUNT(DISTINCT v.seller_id) AS competing_factories,
+    MIN(v.unitprice) AS starting_unit_price
+FROM public.dynamic_stock_records v
+JOIN public.mproductdetails m
+  ON m.manufacturerid = v.seller_id
+ AND m.productid = v.productid
+JOIN public.userdetails u
+  ON u.userid = v.seller_id
+WHERE v.productsource = 'MANUFACTURER'
+  AND v.isavailable = TRUE
+  AND v.aggregatequantity > 0
+  AND u.accountstatus = 'ACTIVE'
+GROUP BY
+    TRIM(m.casnumber),
+    UPPER(TRIM(m.chemicalgrade)),
+    m.puritypercentage,
+    LOWER(TRIM(m.dosageform))
+ORDER BY generic_material ASC, m.puritypercentage DESC;
+
+manufacturer comparision:
+SELECT
+    v.seller_id AS manufacturer_id,
+    u.fullname AS factory_company_name,
+    v.productid,
+    v.productname,
+    m.drugstrength,
+    v.unitprice,
+    v.minorderquantity,
+    m.leadtimedays,
+    m.regulatorycertificates,
+    v.aggregatequantity AS factory_available_stock
+FROM public.dynamic_stock_records v
+JOIN public.mproductdetails m
+  ON m.manufacturerid = v.seller_id
+ AND m.productid = v.productid
+JOIN public.userdetails u
+  ON u.userid = v.seller_id
+WHERE v.productsource = 'MANUFACTURER'
+  AND v.isavailable = TRUE
+  AND v.aggregatequantity > 0
+  AND u.accountstatus = 'ACTIVE'
+  AND TRIM(m.casnumber) = TRIM(:clickedCasNumber)
+  AND UPPER(TRIM(m.chemicalgrade)) = UPPER(TRIM(:clickedChemicalGrade))
+  AND m.puritypercentage = :clickedPurityPercentage
+  AND LOWER(TRIM(m.dosageform)) = LOWER(TRIM(:clickedDosageForm))
+ORDER BY v.unitprice ASC, m.leadtimedays ASC;
+
+
+
+
+##For Distributors:
+
+
+product exploration based on salt composition:
+SELECT
+    INITCAP(TRIM(b.saltcomposition)) AS generic_salt,
+    b.drugstrength,
+    INITCAP(TRIM(b.dosageform)) AS dosage_form,
+    COUNT(DISTINCT (v.seller_id, v.productid)) AS total_available_brands,
+    MIN(v.unitprice) AS starting_price,
+    SUM(v.aggregatequantity) AS total_formulation_stock
+FROM public.dynamic_stock_records v
+JOIN public.bproductdetails b
+  ON b.brandid = v.seller_id
+ AND b.productid = v.productid
+JOIN public.userdetails u
+  ON u.userid = v.seller_id
+WHERE v.productsource = 'BRAND'
+  AND v.isavailable = TRUE
+  AND v.aggregatequantity > 0
+  AND u.accountstatus = 'ACTIVE'
+GROUP BY
+    LOWER(TRIM(b.saltcomposition)),
+    b.drugstrength,
+    LOWER(TRIM(b.dosageform))
+ORDER BY generic_salt ASC, b.drugstrength DESC;
+
+
+brand comparison screen for specific product:
+SELECT
+    v.seller_id AS brand_id,
+    v.productid,
+    b.productname AS brand_product_name,
+    b.brandname AS manufacturing_company,
+    b.productlogourl,
+    b.therapeuticcategory,
+    v.unitprice,
+    v.minorderquantity,
+    b.schemedetails,
+    v.aggregatequantity AS brand_specific_stock
+FROM public.dynamic_stock_records v
+JOIN public.bproductdetails b
+  ON b.brandid = v.seller_id
+ AND b.productid = v.productid
+JOIN public.userdetails u
+  ON u.userid = v.seller_id
+WHERE v.productsource = 'BRAND'
+  AND v.isavailable = TRUE
+  AND v.aggregatequantity > 0
+  AND u.accountstatus = 'ACTIVE'
+  AND LOWER(TRIM(b.saltcomposition)) = LOWER(TRIM(:clickedSaltComposition))
+  AND b.drugstrength = :clickedDrugStrength
+  AND LOWER(TRIM(b.dosageform)) = LOWER(TRIM(:clickedDosageForm))
+ORDER BY v.unitprice ASC;
+
+
+Checking the actual seller-specific quantity dynamically at the time of checkout and FEFO Allocation and Order traacking:
+
+Atomic Checkout & FEFO Batch Allocation:
+BEGIN;
+
+-- 1. Lock non-expired batches for this seller & product in FEFO order (prevents deadlocks & overselling)
+SELECT
+    b.supplierid,
+    b.productid,
+    b.batchnumber,
+    b.unregisteredmanufacturername,
+    b.expirydate,
+    (b.recordedquantity - COALESCE(r.reserved_qty, 0)) AS available_batch_qty
+FROM public.batchdetails b
+LEFT JOIN (
+    SELECT supplier_id, product_id, batch_number, unregistered_manufacturer_name,
+           SUM(reserved_quantity) AS reserved_qty
+    FROM public.stock_reservations
+    WHERE status = 'ACTIVE'
+    GROUP BY supplier_id, product_id, batch_number, unregistered_manufacturer_name
+) r
+  ON r.supplier_id = b.supplierid
+ AND r.product_id = b.productid
+ AND r.batch_number = b.batchnumber
+ AND r.unregistered_manufacturer_name = b.unregisteredmanufacturername
+WHERE b.supplierrole = :sellerRole
+  AND b.supplierid = :sellerId
+  AND b.productid = :productId
+  AND b.expirydate > CURRENT_DATE
+  AND (b.recordedquantity - COALESCE(r.reserved_qty, 0)) > 0
+ORDER BY b.expirydate ASC, b.batchnumber ASC
+FOR UPDATE OF b;
+
+-- 2. Backend Check:
+--    Sum available_batch_qty across returned rows.
+--    IF total_available < requestedQuantity THEN ROLLBACK & notify user.
+--    ELSE:
+--      a) INSERT INTO public.checkout (order_id, buyer_id, total_checkout_amount) ...
+--      b) INSERT INTO public.orderhistory (order_id, seller_id, buyer_id, seller_role, orderitems, subtotal_amount) ...
+--      c) INSERT INTO public.stock_reservations (...) allocating earliest-expiring batches first.
+
+COMMIT;
+
+Grouped Buyer Order History ("My Orders" Screen):
+SELECT
+    c.order_id,
+    c.total_checkout_amount,
+    c.created_at AS checkout_date,
+    json_agg(
+        json_build_object(
+            'sellerId', oh.seller_id,
+            'sellerName', u.fullname,
+            'sellerRole', oh.seller_role,
+            'status', oh.status,
+            'subtotalAmount', oh.subtotal_amount,
+            'logisticsCost', oh.logistics_cost,
+            'estimatedDeliveryDate', oh.estimated_delivery_date,
+            'deliveredAt', oh.delivered_at,
+            'items', oh.orderitems
+        ) ORDER BY u.fullname ASC
+    ) AS seller_packages
+FROM public.checkout c
+JOIN public.orderhistory oh
+  ON oh.order_id = c.order_id
+ AND oh.buyer_id = c.buyer_id
+JOIN public.userdetails u
+  ON u.userid = oh.seller_id
+WHERE c.buyer_id = :currentUserId
+GROUP BY c.order_id, c.total_checkout_amount, c.created_at
+ORDER BY c.created_at DESC;
+
+Seller Incoming Orders Dashboard (Brand or Manufacturer Fulfillment):
+SELECT
+    oh.order_id,
+    oh.buyer_id,
+    u.fullname AS buyer_name,
+    oh.date AS order_date,
+    oh.status,
+    oh.subtotal_amount,
+    oh.delivery_address,
+    oh.requested_delivery_date,
+    oh.orderitems,
+    COALESCE(
+        (
+            SELECT json_agg(
+                json_build_object(
+                    'productId', sr.product_id,
+                    'batchNumber', sr.batch_number,
+                    'manufacturerSource', sr.unregistered_manufacturer_name,
+                    'reservedQty', sr.reserved_quantity,
+                    'status', sr.status
+                )
+            )
+            FROM public.stock_reservations sr
+            WHERE sr.order_id = oh.order_id
+              AND sr.seller_id = oh.seller_id
+        ),
+        '[]'::json
+    ) AS allocated_batches
+FROM public.orderhistory oh
+JOIN public.userdetails u
+  ON u.userid = oh.buyer_id
+WHERE oh.seller_id = :currentSellerId
+  AND oh.status = :filterStatus -- e.g., 'PENDING' or 'CONFIRMED'
+ORDER BY oh.date ASC;

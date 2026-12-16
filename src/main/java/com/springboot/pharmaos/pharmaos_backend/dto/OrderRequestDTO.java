@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 public record OrderRequestDTO(
-        Integer buyerId,
+        String buyerId,
         UserRole sellerRole,
         List<OrderItemStructure> items,
         BigDecimal totalAmount

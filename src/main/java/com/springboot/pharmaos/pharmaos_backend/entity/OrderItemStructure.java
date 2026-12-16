@@ -4,7 +4,6 @@ import jakarta.persistence.Embeddable;
 
 import java.math.BigDecimal;
 
-@Embeddable
 public class OrderItemStructure {//it is a custom data type
     private String productid;
     private Integer quantity;

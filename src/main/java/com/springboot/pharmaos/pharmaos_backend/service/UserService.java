@@ -17,11 +17,11 @@ public class UserService {
     public UserService(UserRepository userRepository) {
         this.userRepository = userRepository;
     }
-
-    public Optional<UserDTO> getUserProfile(Integer userId) {
-        return userRepository.findById(userId)
-                .map(u -> new UserDTO(u.getUserid(), u.getFullname(), u.getEmailid(), u.getPhoneno(), u.getRole(), u.getAccountstatus()));
-    }
+//
+//    public Optional<UserDTO> getUserProfile(String userId) {
+//        return userRepository.findById(userId)
+//                .map(u -> new UserDTO(u.getUserid(), u.getFullname(), u.getEmailid(), u.getPhoneno(), u.getRole(), u.getAccountstatus()));
+//    }
 
     public Optional<UserDetails> findByEmail(String email) {
         return userRepository.findByEmailid(email);

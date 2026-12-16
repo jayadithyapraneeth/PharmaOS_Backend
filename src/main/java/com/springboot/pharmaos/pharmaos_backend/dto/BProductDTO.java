@@ -10,7 +10,7 @@ public record BProductDTO(
         Short drugstrength,
         String dosageform,
         String therapeuticcategory,
-        Integer manufacturerId,
+        String manufacturerId,
         BigDecimal unitprice,
         Integer minorderquantity,
         Integer availablequantity,

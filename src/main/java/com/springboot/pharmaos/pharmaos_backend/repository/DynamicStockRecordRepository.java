@@ -4,7 +4,10 @@ import com.springboot.pharmaos.pharmaos_backend.dto.projection.BrandComparisonPr
 import com.springboot.pharmaos.pharmaos_backend.dto.projection.FactoryProductDetailProjection;
 import com.springboot.pharmaos.pharmaos_backend.dto.projection.GenericMaterialSummaryProjection;
 import com.springboot.pharmaos.pharmaos_backend.dto.projection.GenericSaltExplorationProjection;
+import com.springboot.pharmaos.pharmaos_backend.entity.DynamicStockRecordId;
 import com.springboot.pharmaos.pharmaos_backend.entity.DynamicStockRecordView;
+
+import java.math.BigDecimal;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -14,79 +17,178 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 
 @Repository
-public interface DynamicStockRecordRepository extends JpaRepository<DynamicStockRecordView, String> {
-    List<DynamicStockRecordView> findByProductsource(String productsource);
+public interface DynamicStockRecordRepository extends JpaRepository<DynamicStockRecordView, DynamicStockRecordId> {
 
-    @Query("SELECT s FROM DynamicStockRecordView s WHERE s.aggregatequantity < :threshold")
-    List<DynamicStockRecordView> findLowStockProducts(@Param("threshold") Long threshold);
+    @Query("SELECT v FROM DynamicStockRecordView v WHERE v.id.sellerId = :sellerId AND v.aggregatequantity <= v.minorderquantity")
+    List<DynamicStockRecordView> findLowStockProductsForSeller(@Param("sellerId") String sellerId);
 
-    // Strategy 1 (Brand Exploration): Summary of generic materials offered by factories
+    // Strategy 1 (For Brands): Generic Material Bulk Availability
     @Query(nativeQuery = true, value = """
         SELECT 
-            LOWER(v.productname) AS genericMaterial,
+            TRIM(m.casnumber) AS casNumber,
+            INITCAP(MIN(TRIM(m.productname))) AS genericMaterial,
+            UPPER(TRIM(m.chemicalgrade)) AS chemicalGrade,
+            m.puritypercentage AS purityPercentage,
+            INITCAP(TRIM(m.dosageform)) AS dosageForm,
             SUM(v.aggregatequantity) AS totalBulkAvailable,
-            COUNT(DISTINCT m.manufacturerid) AS competingFactories
-        FROM dynamic_stock_records v
-        JOIN mproductdetails m ON v.productid = m.productid
+            COUNT(DISTINCT v.seller_id) AS competingFactories,
+            MIN(v.unitprice) AS startingUnitPrice
+        FROM public.dynamic_stock_records v
+        JOIN public.mproductdetails m 
+          ON m.manufacturerid = v.seller_id AND m.productid = v.productid
+        JOIN public.userdetails u 
+          ON u.userid = v.seller_id
         WHERE v.productsource = 'MANUFACTURER' 
+          AND v.isavailable = TRUE 
           AND v.aggregatequantity > 0
-        GROUP BY LOWER(v.productname)
-        ORDER BY genericMaterial ASC
+          AND u.accountstatus = 'ACTIVE'
+        GROUP BY TRIM(m.casnumber), UPPER(TRIM(m.chemicalgrade)), m.puritypercentage, INITCAP(TRIM(m.dosageform))
+        ORDER BY genericMaterial ASC, m.puritypercentage DESC
     """)
     List<GenericMaterialSummaryProjection> findGenericMaterialSummaries();
 
-    // Strategy 2 (Brand Details): Factory offers for a specific generic product
+    // Strategy 2 (For Brands): Factory Offers for a Specific Generic Product Name
     @Query(nativeQuery = true, value = """
         SELECT 
-            v.productid AS productId,
+            v.seller_id AS manufacturerId,
             u.fullname AS factoryCompanyName,
-            m.unitprice AS unitPrice,
+            v.productid AS productId,
+            v.productname AS productName,
+            m.drugstrength AS drugStrength,
+            v.unitprice AS unitPrice,
+            v.minorderquantity AS minOrderQuantity,
+            m.leadtimedays AS leadTimeDays,
             v.aggregatequantity AS factoryAvailableStock
-        FROM dynamic_stock_records v
-        JOIN mproductdetails m ON v.productid = m.productid
-        JOIN userdetails u ON m.manufacturerid = u.userid
-        WHERE LOWER(v.productname) = LOWER(:productName)
+        FROM public.dynamic_stock_records v
+        JOIN public.mproductdetails m 
+          ON m.manufacturerid = v.seller_id AND m.productid = v.productid
+        JOIN public.userdetails u 
+          ON u.userid = v.seller_id
+        WHERE v.productsource = 'MANUFACTURER' 
+          AND v.isavailable = TRUE 
           AND v.aggregatequantity > 0
-        ORDER BY m.unitprice ASC
+          AND u.accountstatus = 'ACTIVE'
+          AND LOWER(TRIM(m.productname)) = LOWER(TRIM(:productName))
+        ORDER BY v.unitprice ASC, m.leadtimedays ASC
     """)
     List<FactoryProductDetailProjection> findFactoryOffersForProduct(@Param("productName") String productName);
 
-    // Strategy 3 (Distributor Exploration): Salt composition market exploration
+    // Strategy 2 (Alternative): Factory Offers by Specification Filters
+//    @Query(nativeQuery = true, value = """
+//        SELECT
+//            v.seller_id AS manufacturerId,
+//            u.fullname AS factoryCompanyName,
+//            v.productid AS productId,
+//            v.productname AS productName,
+//            m.drugstrength AS drugStrength,
+//            v.unitprice AS unitPrice,
+//            v.minorderquantity AS minOrderQuantity,
+//            m.leadtimedays AS leadTimeDays,
+//            v.aggregatequantity AS factoryAvailableStock
+//        FROM public.dynamic_stock_records v
+//        JOIN public.mproductdetails m
+//          ON m.manufacturerid = v.seller_id AND m.productid = v.productid
+//        JOIN public.userdetails u
+//          ON u.userid = v.seller_id
+//        WHERE v.productsource = 'MANUFACTURER'
+//          AND v.isavailable = TRUE
+//          AND v.aggregatequantity > 0
+//          AND u.accountstatus = 'ACTIVE'
+//          AND TRIM(m.casnumber) = TRIM(:casNumber)
+//          AND UPPER(TRIM(m.chemicalgrade)) = UPPER(TRIM(:chemicalGrade))
+//          AND m.puritypercentage = :purityPercentage
+//          AND LOWER(TRIM(m.dosageform)) = LOWER(TRIM(:dosageForm))
+//        ORDER BY v.unitprice ASC, m.leadtimedays ASC
+//    """)
+//    List<FactoryProductDetailProjection> findFactoryOffersBySpec(
+//            @Param("casNumber") String casNumber,
+//            @Param("chemicalGrade") String chemicalGrade,
+//            @Param("purityPercentage") BigDecimal purityPercentage,
+//            @Param("dosageForm") String dosageForm
+//    );
+
+    @Query(value = """
+        SELECT 
+            m.manufacturerid AS manufacturerId,
+            u.organization_name AS factoryCompanyName,
+            m.productid AS productId,
+            m.productname AS productName,
+            m.drugstrength AS drugStrength,
+            m.unitprice AS unitPrice,
+            m.minorderquantity AS minOrderQuantity,
+            m.leadtimedays AS leadTimeDays,
+            v.aggregatequantity AS factoryAvailableStock
+        FROM public.mproductdetails m
+        JOIN public.userdetails u ON u.userid = m.manufacturerid
+        JOIN public.dynamic_stock_records v 
+          ON v.seller_id = m.manufacturerid 
+         AND v.productid = m.productid 
+         AND v.productsource = 'MANUFACTURER'
+        WHERE v.isavailable = TRUE 
+          AND v.aggregatequantity > 0
+          AND u.accountstatus = 'ACTIVE'
+          AND (:casNumber IS NULL OR TRIM(:casNumber) = '' OR TRIM(m.casnumber) = TRIM(:casNumber))
+          AND (:chemicalGrade IS NULL OR TRIM(:chemicalGrade) = '' OR UPPER(TRIM(m.chemicalgrade)) = UPPER(TRIM(:chemicalGrade)))
+          AND (:purityPercentage IS NULL OR m.puritypercentage >= :purityPercentage)
+          AND (:dosageForm IS NULL OR TRIM(:dosageForm) = '' OR LOWER(TRIM(m.dosageform)) = LOWER(TRIM(:dosageForm)))
+        ORDER BY m.unitprice ASC
+    """, nativeQuery = true)
+    List<FactoryProductDetailProjection> findFactoryOffersBySpec(
+            @Param("casNumber") String casNumber,
+            @Param("chemicalGrade") String chemicalGrade,
+            @Param("purityPercentage") BigDecimal purityPercentage,
+            @Param("dosageForm") String dosageForm
+    );
+
+    // Strategy 3 (For Distributors): Salt Composition Market Exploration
     @Query(nativeQuery = true, value = """
         SELECT 
-            INITCAP(b.saltcomposition) AS genericSalt,
+            INITCAP(TRIM(b.saltcomposition)) AS genericSalt,
             b.drugstrength AS drugStrength,
-            b.dosageform AS dosageForm,
-            COUNT(DISTINCT v.productid) AS totalAvailableBrands,
-            MIN(b.unitprice) AS startingPrice,
+            INITCAP(TRIM(b.dosageform)) AS dosageForm,
+            COUNT(DISTINCT (v.seller_id, v.productid)) AS totalAvailableBrands,
+            MIN(v.unitprice) AS startingPrice,
             SUM(v.aggregatequantity) AS totalFormulationStock
-        FROM dynamic_stock_records v
-        JOIN bproductdetails b ON v.productid = b.productid
+        FROM public.dynamic_stock_records v
+        JOIN public.bproductdetails b 
+          ON b.brandid = v.seller_id AND b.productid = v.productid
+        JOIN public.userdetails u 
+          ON u.userid = v.seller_id
         WHERE v.productsource = 'BRAND' 
+          AND v.isavailable = TRUE 
           AND v.aggregatequantity > 0
-        GROUP BY LOWER(b.saltcomposition), b.saltcomposition, b.drugstrength, b.dosageform
+          AND u.accountstatus = 'ACTIVE'
+        GROUP BY INITCAP(TRIM(b.saltcomposition)), b.saltcomposition, b.drugstrength, INITCAP(TRIM(b.dosageform))
         ORDER BY genericSalt ASC, b.drugstrength DESC
     """)
     List<GenericSaltExplorationProjection> exploreProductsBySaltComposition();
 
-    // Strategy 4 (Distributor Comparison): Brand offers comparison for a specific salt formulation
+    // Strategy 4 (For Distributors): Brand Deal Comparison for Selected Salt Formulation
     @Query(nativeQuery = true, value = """
         SELECT 
+            v.seller_id AS brandId,
             v.productid AS productId,
-            b.productname AS brandName,
+            b.productname AS brandProductName,
             b.brandname AS manufacturingCompany,
-            b.unitprice AS unitPrice,
-            b.minorderquantity AS minOrderQuantity,
-            v.aggregatequantity AS brandSpecificStock,
-            b.schemedetails AS schemeDetails
-        FROM dynamic_stock_records v
-        JOIN bproductdetails b ON v.productid = b.productid
-        WHERE LOWER(b.saltcomposition) = LOWER(:saltComposition)
-          AND b.drugstrength = :drugStrength
-          AND LOWER(b.dosageform) = LOWER(:dosageForm)
-          AND v.productsource = 'BRAND'
+            b.productlogourl AS productLogoUrl,
+            b.therapeuticcategory AS therapeuticCategory,
+            v.unitprice AS unitPrice,
+            v.minorderquantity AS minOrderQuantity,
+            b.schemedetails AS schemeDetails,
+            v.aggregatequantity AS brandSpecificStock
+        FROM public.dynamic_stock_records v
+        JOIN public.bproductdetails b 
+          ON b.brandid = v.seller_id AND b.productid = v.productid
+        JOIN public.userdetails u 
+          ON u.userid = v.seller_id
+        WHERE v.productsource = 'BRAND' 
+          AND v.isavailable = TRUE 
           AND v.aggregatequantity > 0
-        ORDER BY b.unitprice ASC
+          AND u.accountstatus = 'ACTIVE'
+          AND LOWER(TRIM(b.saltcomposition)) = LOWER(TRIM(:saltComposition))
+          AND b.drugstrength = :drugStrength
+          AND LOWER(TRIM(b.dosageform)) = LOWER(TRIM(:dosageForm))
+        ORDER BY v.unitprice ASC
     """)
     List<BrandComparisonProjection> compareBrandsForFormulation(
             @Param("saltComposition") String saltComposition,
@@ -94,12 +196,19 @@ public interface DynamicStockRecordRepository extends JpaRepository<DynamicStock
             @Param("dosageForm") String dosageForm
     );
 
-    // Strategy 5 (Checkout Stock Check): Dynamic stock lookup for a single SKU
+    // Strategy 5 (Dynamic Stock Check): By Seller & Product ID
     @Query(nativeQuery = true, value = """
         SELECT aggregatequantity 
-        FROM dynamic_stock_records 
+        FROM public.dynamic_stock_records 
+        WHERE seller_id = :sellerId AND productid = :productId
+    """)
+    Optional<Long> findAvailableQuantityBySellerAndProductId(@Param("sellerId") String sellerId, @Param("productId") String productId);
+
+    // Strategy 5 (Fallback): Global SKU lookup
+    @Query(nativeQuery = true, value = """
+        SELECT COALESCE(SUM(aggregatequantity), 0) 
+        FROM public.dynamic_stock_records 
         WHERE productid = :productId
     """)
     Optional<Long> findAvailableQuantityByProductId(@Param("productId") String productId);
-
 }

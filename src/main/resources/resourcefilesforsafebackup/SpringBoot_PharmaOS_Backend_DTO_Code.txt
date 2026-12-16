@@ -1,4 +1,45 @@
-﻿### FILE: BProductDTO.java
+﻿### FILE: BatchRequestDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+import java.time.LocalDate;
+
+public record BatchRequestDTO(
+        String productId,
+        String batchNumber,
+        LocalDate expiryDate,
+        Integer recordedQuantity,
+        String unregisteredManufacturerName,
+        String manufacturerId
+) {
+    public BatchRequestDTO {
+        if (unregisteredManufacturerName == null || unregisteredManufacturerName.isBlank()) {
+            unregisteredManufacturerName = "Primary_Source";
+        }
+    }
+}
+
+### FILE: BatchResponseDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+import com.springboot.pharmaos.pharmaos_backend.entity.UserRole;
+
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+
+public record BatchResponseDTO(
+        String supplierId,
+        UserRole supplierRole,
+        String productId,
+        String batchNumber,
+        LocalDate expiryDate,
+        Integer recordedQuantity,
+        String unregisteredManufacturerName,
+        String manufacturerId,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt
+) {}
+
+### FILE: BProductDTO.java
 package com.springboot.pharmaos.pharmaos_backend.dto;
 
 import java.math.BigDecimal;
@@ -11,21 +52,213 @@ public record BProductDTO(
         Short drugstrength,
         String dosageform,
         String therapeuticcategory,
-        Integer manufacturerId,
+        String manufacturerId,
         BigDecimal unitprice,
         Integer minorderquantity,
         Integer availablequantity,
         Boolean isavailable
 ) { }
 
+### FILE: BProductRequestDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+import java.math.BigDecimal;
+
+public record BProductRequestDTO(
+        String productId,
+        String productName,
+        String brandName,
+        String saltComposition,
+        Short drugStrength,
+        String dosageForm,
+        String therapeuticCategory,
+        String manufacturerId,
+        String productLogoUrl,
+        BigDecimal unitPrice,
+        Integer minOrderQuantity,
+        String schemeDetails,
+        Boolean isAvailable
+) {}
+
+
+### FILE: BProductResponseDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+
+public record BProductResponseDTO(
+        String brandId,
+        String productId,
+        String productName,
+        String brandName,
+        String saltComposition,
+        Short drugStrength,
+        String dosageForm,
+        String therapeuticCategory,
+        String manufacturerId,
+        String productLogoUrl,
+        BigDecimal unitPrice,
+        Integer minOrderQuantity,
+        String schemeDetails,
+        Integer availableQuantity,
+        Boolean isAvailable,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt
+) {}
+
+
+### FILE: CheckoutRequestDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+public record CheckoutRequestDTO(
+        String buyerId,
+        List<SellerOrderPackageRequestDTO> packages,//this contains the cart items specific to the seller
+        BigDecimal totalCheckoutAmount
+) {}
+
+### FILE: CheckoutResponseDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.List;
+
+public record CheckoutResponseDTO(
+        String orderId, // this is the Parent Checkout ID (e.g. ORD_2026_A91B2C)
+        String buyerId,
+        BigDecimal totalCheckoutAmount,
+        List<OrderPackageResponseDTO> packages,//this contains the cart items specific to the seller
+        OffsetDateTime createdAt
+        //List<SellerOrderPackageRequestDTO> packages//this contains the cart items specific to the seller
+) {}
+
+### FILE: DocumentReviewDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+import com.springboot.pharmaos.pharmaos_backend.entity.DocumentVerificationStatus;
+
+//it is specifically used by administrator
+public record DocumentReviewDTO(
+        String userId,
+        String reviewerId,
+        DocumentVerificationStatus status,
+        String reviewerComments
+) {}
+
+### FILE: InventorySummaryDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+import com.springboot.pharmaos.pharmaos_backend.entity.UserRole;
+
+import java.math.BigDecimal;
+
+public record InventorySummaryDTO(//this is for a seller's inventory alerts and inventory management
+    String productId,
+    String productName,
+    UserRole supplierRole,
+    BigDecimal unitPrice,
+    Integer minOrderQuantity,
+    Long physicalQuantity,
+    Long reservedQuantity,
+    Long availableQuantity,
+    Boolean isAvailable
+){}
+
+### FILE: LegalDocumentVerificationDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+public record LegalDocumentVerificationDTO(
+        String userId,
+        String drugLicenseNumber,
+        String gstin,
+        String documentUrl
+) {}
+
 ### FILE: LoginDTO.java
 package com.springboot.pharmaos.pharmaos_backend.dto;
 
 public record LoginDTO(
+        String emailId,
         String userId,
         String passwordHash,
         String role
 ){}
+
+### FILE: MProductRequestDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+public record MProductRequestDTO(
+        String productId,
+        String productName,
+        String casNumber,
+        String drugStrength,
+        String dosageForm,
+        String chemicalGrade,
+        BigDecimal purityPercentage,
+        BigDecimal unitPrice,
+        Integer minOrderQuantity,
+        Integer leadTimeDays,
+        List<String> regulatoryCertificates,
+        Boolean availabilityStatus
+) {}
+
+### FILE: MProductResponseDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.List;
+
+public record MProductResponseDTO(
+        String manufacturerId,
+        String productId,
+        String productName,
+        String casNumber,
+        String drugStrength,
+        String dosageForm,
+        String chemicalGrade,
+        BigDecimal purityPercentage,
+        BigDecimal unitPrice,
+        Integer minOrderQuantity,
+        Integer availableQuantity,
+        Boolean availabilityStatus,
+        Integer leadTimeDays,
+        List<String> regulatoryCertificates,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt
+) {}
+
+### FILE: OrderPackageResponseDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+import com.springboot.pharmaos.pharmaos_backend.entity.OrderItemStructure;
+import com.springboot.pharmaos.pharmaos_backend.entity.OrderStatus;
+import com.springboot.pharmaos.pharmaos_backend.entity.UserRole;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+public record OrderPackageResponseDTO(
+        String orderId,
+        String sellerId,
+        UserRole sellerRole,
+        OrderStatus status,
+        BigDecimal subtotalAmount,
+        BigDecimal logisticsCost,
+        List<OrderItemStructure> items,
+        String deliveryAddress,
+        LocalDate requestedDeliveryDate,
+        Boolean deliveryDeducted
+
+) {}
 
 ### FILE: OrderRequestDTO.java
 package com.springboot.pharmaos.pharmaos_backend.dto;
@@ -37,12 +270,56 @@ import java.math.BigDecimal;
 import java.util.List;
 
 public record OrderRequestDTO(
-        Integer buyerId,
+        String buyerId,
         UserRole sellerRole,
         List<OrderItemStructure> items,
         BigDecimal totalAmount
 ) {
 }
+
+### FILE: PasswordResetRequestDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+public record PasswordResetRequestDTO(
+        String email,
+        String oldPassword,
+        String newPassword
+) {}
+
+### FILE: ReturnOrderRequestDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+import com.springboot.pharmaos.pharmaos_backend.entity.OrderItemStructure;
+
+import java.util.List;
+
+public record ReturnOrderRequestDTO(
+        String orderId,
+        String buyerId,
+        String sellerId,
+        List<OrderItemStructure> returnedItems,
+        String reason
+) {}
+
+### FILE: SellerOrderPackageRequestDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+import com.springboot.pharmaos.pharmaos_backend.entity.OrderItemStructure;
+import com.springboot.pharmaos.pharmaos_backend.entity.UserRole;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+public record SellerOrderPackageRequestDTO(
+        String sellerId,
+        UserRole sellerRole,
+        List<OrderItemStructure> items,
+        BigDecimal subtotalAmount,
+        BigDecimal logisticsCost,
+        String deliveryAddress,
+        LocalDate requestedDeliveryDate
+) {}
 
 ### FILE: StockRecordViewDTO.java
 package com.springboot.pharmaos.pharmaos_backend.dto;
@@ -55,20 +332,35 @@ public record StockRecordViewDTO(
 ) {
 }
 
+### FILE: TokenResponseDTO.java
+package com.springboot.pharmaos.pharmaos_backend.dto;
+
+//this is used for token exchange and refresh
+public record TokenResponseDTO(
+        String accessToken,
+        String refreshToken,
+        String tokenType,
+        Long expiresIn
+) {}
+
 ### FILE: UserDTO.java
 package com.springboot.pharmaos.pharmaos_backend.dto;
 
 import com.springboot.pharmaos.pharmaos_backend.entity.UserRole;
 
 public record UserDTO(
-        Integer userid,
+        String userid,
         String fullname,
         String emailid,
         String phoneno,
 
         UserRole role,
 
-        String accountstatus
+        String accountstatus,
+
+        String documentverificationstatus,
+        String licensenumber,
+        String documentUrl
 ){}
 
 ### FILE: BrandComparisonProjection.java
@@ -77,13 +369,18 @@ package com.springboot.pharmaos.pharmaos_backend.dto.projection;
 import java.math.BigDecimal;
 
 public interface BrandComparisonProjection {
+
+    String getBrandId();
     String getProductId();
-    String getBrandName();
+    String getBrandProductName();
     String getManufacturingCompany();
+    String getProductLogoUrl();
+    String getTherapeuticCategory();
     BigDecimal getUnitPrice();
     Integer getMinOrderQuantity();
-    Long getBrandSpecificStock();
     String getSchemeDetails();
+    Long getBrandSpecificStock();
+
 }
 
 ### FILE: FactoryProductDetailProjection.java
@@ -92,19 +389,35 @@ package com.springboot.pharmaos.pharmaos_backend.dto.projection;
 import java.math.BigDecimal;
 
 public interface FactoryProductDetailProjection {
-    String getProductId();
+
+    String getManufacturerId();
     String getFactoryCompanyName();
+    String getProductId();
+    String getProductName();
+    String getDrugStrength();
     BigDecimal getUnitPrice();
+    Integer getMinOrderQuantity();
+    Integer getLeadTimeDays();
     Long getFactoryAvailableStock();
+
 }
 
 ### FILE: GenericMaterialSummaryProjection.java
 package com.springboot.pharmaos.pharmaos_backend.dto.projection;
 
+import java.math.BigDecimal;
+
 public interface GenericMaterialSummaryProjection {
     String getGenericMaterial();
     Long getTotalBulkAvailable();
     Long getCompetingFactories();//returns number of manufacturers/factories supplying the specific composition found by the generic medicine name given by the government
+
+    String getCasNumber();
+    String getChemicalGrade();
+    BigDecimal getPurityPercentage();
+    String getDosageForm();
+    BigDecimal getStartingUnitPrice();
+
 }
 
 ### FILE: GenericSaltExplorationProjection.java
@@ -113,11 +426,13 @@ package com.springboot.pharmaos.pharmaos_backend.dto.projection;
 import java.math.BigDecimal;
 
 public interface GenericSaltExplorationProjection {
+
     String getGenericSalt();
     Short getDrugStrength();
     String getDosageForm();
     Long getTotalAvailableBrands();
     BigDecimal getStartingPrice();
     Long getTotalFormulationStock();
+
 }
 

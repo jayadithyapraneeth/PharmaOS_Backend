@@ -1,14 +1,759 @@
-﻿### FILE: OrderService.java
+﻿### FILE: AdminService.java
 package com.springboot.pharmaos.pharmaos_backend.service;
 
-import com.springboot.pharmaos.pharmaos_backend.dto.OrderRequestDTO;
-import com.springboot.pharmaos.pharmaos_backend.entity.OrderHistory;
-import com.springboot.pharmaos.pharmaos_backend.entity.OrderItemStructure;
-import com.springboot.pharmaos.pharmaos_backend.entity.OrderStatus;
+import com.springboot.pharmaos.pharmaos_backend.entity.DocumentVerificationStatus;
 import com.springboot.pharmaos.pharmaos_backend.entity.UserDetails;
-import com.springboot.pharmaos.pharmaos_backend.repository.DynamicStockRecordRepository;
-import com.springboot.pharmaos.pharmaos_backend.repository.OrderHistoryRepository;
 import com.springboot.pharmaos.pharmaos_backend.repository.UserRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+
+@Service
+@Transactional
+public class AdminService {//this class is to serve admin operations, not for regular end users (manufacturers, stockists, and brands)
+
+    private final UserRepository userRepository;
+
+    public AdminService(UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserDetails> getPendingApprovals() {
+        return userRepository.findAll().stream()
+                .filter(u -> "PENDING_VERIFICATION".equalsIgnoreCase(u.getAccountstatus()) ||
+                        "PENDING".equalsIgnoreCase(u.getDocumentverificationstatus()))
+                .toList();
+    }
+
+    public UserDetails approveUserAccount(String userId, String reviewerId, String comments) {
+        UserDetails user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found with ID: " + userId));
+        UserDetails reviewer = userRepository.findById(reviewerId).orElse(null);
+
+        user.setAccountstatus("ACTIVE");
+        user.setDocumentverificationstatus("APPROVED");
+        user.setReviewedBy(reviewer);
+        user.setReviewedAt(OffsetDateTime.now());
+        user.setReviewerComments(comments != null ? comments : "Account approved by administrator.");
+
+        return userRepository.save(user);
+    }
+
+    public UserDetails rejectUserAccount(String userId, String reviewerId, String comments) {
+        UserDetails user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found with ID: " + userId));
+        UserDetails reviewer = userRepository.findById(reviewerId).orElse(null);
+
+        user.setAccountstatus("REJECTED");
+        user.setDocumentverificationstatus("REJECTED");
+        user.setReviewedBy(reviewer);
+        user.setReviewedAt(OffsetDateTime.now());
+        user.setReviewerComments(comments != null ? comments : "Account documentation rejected.");
+
+        return userRepository.save(user);
+    }
+
+    // Independent Document Status Update
+    public UserDetails updateVerificationStatusOnly(String userId, DocumentVerificationStatus status, String comments) {
+        UserDetails user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
+
+        user.setDocumentverificationstatus(status.name());
+        user.setReviewerComments(comments);
+
+        return userRepository.save(user);
+    }
+}
+
+### FILE: AuthService.java
+package com.springboot.pharmaos.pharmaos_backend.service;
+
+import com.springboot.pharmaos.pharmaos_backend.dto.LoginDTO;
+import com.springboot.pharmaos.pharmaos_backend.dto.TokenResponseDTO;
+import com.springboot.pharmaos.pharmaos_backend.entity.RefreshToken;
+import com.springboot.pharmaos.pharmaos_backend.entity.UserDetails;
+import com.springboot.pharmaos.pharmaos_backend.entity.UserRole;
+import com.springboot.pharmaos.pharmaos_backend.repository.RefreshTokenRepository;
+import com.springboot.pharmaos.pharmaos_backend.repository.UserRepository;
+import com.springboot.pharmaos.pharmaos_backend.security.JwtUtil;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.OffsetDateTime;
+import java.time.Year;
+import java.util.UUID;
+
+@Service
+@Transactional
+public class AuthService {
+
+    private final UserRepository userRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtUtil jwtUtil;
+
+    public AuthService(UserRepository userRepository,
+                       RefreshTokenRepository refreshTokenRepository,
+                       PasswordEncoder passwordEncoder,
+                       JwtUtil jwtUtil) {
+        this.userRepository = userRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtUtil = jwtUtil;
+    }
+
+    // Step 4: Registration
+    public UserDetails register(UserDetails userDetails) {
+        if (userRepository.findByEmailid(userDetails.getEmailid()).isPresent()) {
+            throw new IllegalArgumentException("Email already registered: " + userDetails.getEmailid());
+        }
+        if (userRepository.findByPhoneno(userDetails.getPhoneno()).isPresent()) {
+            throw new IllegalArgumentException("Phone number already registered: " + userDetails.getPhoneno());
+        }
+
+        // Security Guard: Prevent administrative role or ACTIVE status self-assignment
+        if (userDetails.getRole() == UserRole.ADMINISTRATOR) {
+            throw new IllegalArgumentException("Administrator registration is not permitted.");
+        }
+
+        // Generate backend-controlled alphanumeric ID (e.g., USR_2026_9A8B7C)
+        String prefix = switch (userDetails.getRole()) {
+            case MANUFACTURER -> "MFG";
+            case BRAND -> "BRD";
+            case STOCKIST -> "STK";
+            default -> "USR";
+        };
+        String generatedId = prefix + "_" + Year.now().getValue() + "_" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+
+        userDetails.setUserid(generatedId);
+        userDetails.setPasswordHash(passwordEncoder.encode(userDetails.getPasswordHash())); // BCrypt Hash
+        userDetails.setAccountstatus("PENDING_VERIFICATION");
+        userDetails.setDocumentverificationstatus("PENDING");
+
+        return userRepository.save(userDetails);
+    }
+
+    // Step 5: Authentication & Token Issuance
+    public TokenResponseDTO login(LoginDTO loginDTO, String deviceInfo) {
+        UserDetails user = userRepository.findByEmailid(loginDTO.emailId())
+                .or(() -> userRepository.findById(loginDTO.userId()))
+                .orElseThrow(() -> new IllegalArgumentException("Invalid email/ID or password"));
+
+        if (!passwordEncoder.matches(loginDTO.passwordHash(), user.getPasswordHash())) {
+            throw new IllegalArgumentException("Invalid email/ID or password");
+        }
+
+        // Generate Access & Refresh Tokens
+        String accessToken = jwtUtil.generateAccessToken(user.getUserid(), user.getRole(), user.getAccountstatus());
+        String rawRefreshToken = jwtUtil.generateRefreshToken();
+
+        // Persist Hashed Refresh Token
+        RefreshToken refreshTokenEntity = new RefreshToken();
+        refreshTokenEntity.setUser(user);
+        refreshTokenEntity.setTokenHash(jwtUtil.hashToken(rawRefreshToken));
+        refreshTokenEntity.setDeviceInfo(deviceInfo != null ? deviceInfo : "Android Client");
+        refreshTokenEntity.setIsRevoked(false);
+        refreshTokenEntity.setExpiresAt(OffsetDateTime.now().plusDays(60)); // 60 Days Validity
+
+        refreshTokenRepository.save(refreshTokenEntity);
+
+        return new TokenResponseDTO(
+                accessToken,
+                rawRefreshToken,
+                "Bearer",
+                jwtUtil.getAccessTokenExpirationMs() / 1000
+        );
+    }
+
+    // Step 5: Refresh Token Rotation/Renewal
+    public TokenResponseDTO refreshAccessToken(String rawRefreshToken, String deviceInfo) {
+        String tokenHash = jwtUtil.hashToken(rawRefreshToken);
+
+        RefreshToken storedToken = refreshTokenRepository.findByTokenHash(tokenHash)
+                .orElseThrow(() -> new IllegalArgumentException("Invalid refresh token"));
+
+        if (storedToken.getIsRevoked() || storedToken.getExpiresAt().isBefore(OffsetDateTime.now())) {
+            throw new IllegalStateException("Refresh token is expired or revoked. Please login again.");
+        }
+
+        // Token Rotation: Revoke current token and generate a new pair
+        storedToken.setIsRevoked(true);
+        refreshTokenRepository.save(storedToken);
+
+        UserDetails user = storedToken.getUser();
+        String newAccessToken = jwtUtil.generateAccessToken(user.getUserid(), user.getRole(), user.getAccountstatus());
+        String newRawRefreshToken = jwtUtil.generateRefreshToken();
+
+        RefreshToken newTokenEntity = new RefreshToken();
+        newTokenEntity.setUser(user);
+        newTokenEntity.setTokenHash(jwtUtil.hashToken(newRawRefreshToken));
+        newTokenEntity.setDeviceInfo(deviceInfo != null ? deviceInfo : "Android Client");
+        newTokenEntity.setIsRevoked(false);
+        newTokenEntity.setExpiresAt(OffsetDateTime.now().plusDays(60));
+
+        refreshTokenRepository.save(newTokenEntity);
+
+        return new TokenResponseDTO(
+                newAccessToken,
+                newRawRefreshToken,
+                "Bearer",
+                jwtUtil.getAccessTokenExpirationMs() / 1000
+        );
+    }
+}
+
+### FILE: InventoryService.java
+package com.springboot.pharmaos.pharmaos_backend.service;
+
+import com.springboot.pharmaos.pharmaos_backend.dto.BatchRequestDTO;
+import com.springboot.pharmaos.pharmaos_backend.dto.BatchResponseDTO;
+import com.springboot.pharmaos.pharmaos_backend.dto.InventorySummaryDTO;
+import com.springboot.pharmaos.pharmaos_backend.entity.*;
+import com.springboot.pharmaos.pharmaos_backend.repository.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+@Service
+@Transactional
+public class InventoryService {
+
+    private final BatchDetailsRepository batchRepository;
+    private final BProductRepository bProductRepository;
+    private final MProductRepository mProductRepository;
+    private final UserRepository userRepository;
+    private final StockReservationRepository reservationRepository;
+    private final DynamicStockRecordRepository stockViewRepository;
+
+    public InventoryService(BatchDetailsRepository batchRepository,
+                            BProductRepository bProductRepository,
+                            MProductRepository mProductRepository,
+                            UserRepository userRepository,
+                            StockReservationRepository reservationRepository,
+                            DynamicStockRecordRepository stockViewRepository) {
+        this.batchRepository = batchRepository;
+        this.bProductRepository = bProductRepository;
+        this.mProductRepository = mProductRepository;
+        this.userRepository = userRepository;
+        this.reservationRepository = reservationRepository;
+        this.stockViewRepository = stockViewRepository;
+    }
+
+    public BatchResponseDTO addBatch(String authenticatedUserId, BatchRequestDTO batchDTO) {
+        UserDetails seller = userRepository.findById(authenticatedUserId)
+                .orElseThrow(() -> new IllegalArgumentException("User account not found: " + authenticatedUserId));
+
+        if (!"ACTIVE".equalsIgnoreCase(seller.getAccountstatus())) {
+            throw new IllegalStateException("Account must be ACTIVE to manage inventory.");
+        }
+
+        if (seller.getRole() != UserRole.BRAND && seller.getRole() != UserRole.MANUFACTURER) {
+            throw new IllegalArgumentException("Only BRAND and MANUFACTURER accounts can add inventory batches.");
+        }
+
+        if (batchDTO.productId() == null || batchDTO.productId().isBlank()) {
+            throw new IllegalArgumentException("Product ID is required.");
+        }
+
+        if (batchDTO.batchNumber() == null || batchDTO.batchNumber().isBlank()) {
+            throw new IllegalArgumentException("Batch number is required.");
+        }
+
+        if (batchDTO.expiryDate() == null || !batchDTO.expiryDate().isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException("Expiry date must be in the future.");
+        }
+
+        if (batchDTO.recordedQuantity() == null || batchDTO.recordedQuantity() < 0) {
+            throw new IllegalArgumentException("Recorded quantity must be zero or greater.");
+        }
+
+        // Validate product ownership under seller
+        if (seller.getRole() == UserRole.BRAND) {
+            BProductDetailsId bId = new BProductDetailsId(seller.getUserid(), batchDTO.productId());
+            if (!bProductRepository.existsById(bId)) {
+                throw new IllegalArgumentException("Product " + batchDTO.productId() + " is not registered under brand " + seller.getUserid());
+            }
+        } else {
+            MProductDetailsId mId = new MProductDetailsId(seller.getUserid(), batchDTO.productId());
+            if (!mProductRepository.existsById(mId)) {
+                throw new IllegalArgumentException("Product " + batchDTO.productId() + " is not registered under manufacturer " + seller.getUserid());
+            }
+        }
+
+        BatchDetailsId batchId = new BatchDetailsId(
+                seller.getUserid(),
+                batchDTO.productId(),
+                batchDTO.batchNumber(),
+                batchDTO.unregisteredManufacturerName()
+        );
+
+        BatchDetails batch = batchRepository.findById(batchId).orElseGet(BatchDetails::new);
+        batch.setId(batchId);
+        batch.setSupplierrole(seller.getRole());
+        batch.setExpirydate(batchDTO.expiryDate());
+        batch.setRecordedquantity(batchDTO.recordedQuantity());
+
+        if (batchDTO.manufacturerId() != null && !batchDTO.manufacturerId().isBlank()) {
+            UserDetails mfg = userRepository.findById(batchDTO.manufacturerId()).orElse(null);
+            batch.setManufacturer(mfg);
+        }
+
+        BatchDetails saved = batchRepository.save(batch);
+
+        return new BatchResponseDTO(
+                saved.getId().getSupplierid(),
+                saved.getSupplierrole(),
+                saved.getId().getProductid(),
+                saved.getId().getBatchnumber(),
+                saved.getExpirydate(),
+                saved.getRecordedquantity(),
+                saved.getId().getUnregisteredmanufacturername(),
+                saved.getManufacturer() != null ? saved.getManufacturer().getUserid() : null,
+                saved.getCreatedat(),
+                saved.getUpdatedat()
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<BatchResponseDTO> getSellerBatches(String authenticatedUserId) {
+        UserDetails seller = userRepository.findById(authenticatedUserId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found: " + authenticatedUserId));
+
+        List<BatchDetails> batches = batchRepository.findByIdSupplieridAndSupplierrole(seller.getUserid(), seller.getRole());
+        return batches.stream().map(b -> new BatchResponseDTO(
+                b.getId().getSupplierid(),
+                b.getSupplierrole(),
+                b.getId().getProductid(),
+                b.getId().getBatchnumber(),
+                b.getExpirydate(),
+                b.getRecordedquantity(),
+                b.getId().getUnregisteredmanufacturername(),
+                b.getManufacturer() != null ? b.getManufacturer().getUserid() : null,
+                b.getCreatedat(),
+                b.getUpdatedat()
+        )).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<BatchResponseDTO> getBatchesForProduct(String authenticatedUserId, String productId) {
+        List<BatchDetails> batches = batchRepository.findByIdSupplieridAndIdProductid(authenticatedUserId, productId);
+        return batches.stream().map(b -> new BatchResponseDTO(
+                b.getId().getSupplierid(),
+                b.getSupplierrole(),
+                b.getId().getProductid(),
+                b.getId().getBatchnumber(),
+                b.getExpirydate(),
+                b.getRecordedquantity(),
+                b.getId().getUnregisteredmanufacturername(),
+                b.getManufacturer() != null ? b.getManufacturer().getUserid() : null,
+                b.getCreatedat(),
+                b.getUpdatedat()
+        )).toList();
+    }
+
+    public void removeBatch(String authenticatedUserId, String productId, String batchNumber, String unregisteredManufacturerName) {
+        String unreg = (unregisteredManufacturerName != null && !unregisteredManufacturerName.isBlank())
+                ? unregisteredManufacturerName : "Primary_Source";
+
+        BatchDetailsId batchId = new BatchDetailsId(authenticatedUserId, productId, batchNumber, unreg);
+        BatchDetails batch = batchRepository.findById(batchId)
+                .orElseThrow(() -> new IllegalArgumentException("Batch not found for deletion."));
+
+        // Reservation Safety Check using exact batch composite identity
+        boolean hasBatchReservations = reservationRepository
+                .existsBySupplierIdAndProductIdAndBatchNumberAndUnregisteredManufacturerNameAndStatus(
+                        authenticatedUserId, productId, batchNumber, unreg, "ACTIVE"
+                );
+
+        if (hasBatchReservations) {
+            throw new IllegalStateException("Cannot remove batch " + batchNumber + ": active stock reservations depend on it.");
+        }
+
+        batchRepository.delete(batch);
+    }
+
+
+    @Transactional(readOnly = true)
+    public List<InventorySummaryDTO> getSellerInventorySummary(String authenticatedUserId) {
+        UserDetails seller = userRepository.findById(authenticatedUserId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found: " + authenticatedUserId));
+
+        List<InventorySummaryDTO> summaries = new ArrayList<>();
+
+        if (seller.getRole() == UserRole.BRAND) {
+            List<BProductDetails> products = bProductRepository.findByIdBrandid(seller.getUserid());
+            for (BProductDetails p : products) {
+                Long physical = batchRepository.sumRecordedQuantityBySupplierAndProduct(seller.getUserid(), p.getId().getProductid());
+                Long available = stockViewRepository.findAvailableQuantityByProductId(p.getId().getProductid()).orElse(0L);
+                Long reserved = Math.max(0L, physical - available);
+
+                summaries.add(new InventorySummaryDTO(p.getId().getProductid(), p.getProductname(), UserRole.BRAND, p.getUnitprice(), p.getMinorderquantity(), physical, reserved, available, p.getIsavailable()));
+            }
+        } else if (seller.getRole() == UserRole.MANUFACTURER) {
+            List<MProductDetails> products = mProductRepository.findByIdManufacturerid(seller.getUserid());
+            for (MProductDetails p : products) {
+                Long physical = batchRepository.sumRecordedQuantityBySupplierAndProduct(seller.getUserid(), p.getId().getProductid());
+                Long available = stockViewRepository.findAvailableQuantityByProductId(p.getId().getProductid()).orElse(0L);
+                Long reserved = Math.max(0L, physical - available);
+
+                summaries.add(new InventorySummaryDTO(p.getId().getProductid(), p.getProductname(), UserRole.MANUFACTURER, p.getUnitprice(), p.getMinorderquantity(), physical, reserved, available, p.getAvailabilitystatus()));
+            }
+        }
+
+        return summaries;
+    }
+}
+
+### FILE: OrderService.java
+package com.springboot.pharmaos.pharmaos_backend.service;
+
+import com.springboot.pharmaos.pharmaos_backend.dto.*;
+import com.springboot.pharmaos.pharmaos_backend.entity.*;
+import com.springboot.pharmaos.pharmaos_backend.repository.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.OffsetDateTime;
+import java.time.Year;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+
+@Service
+@Transactional
+public class OrderService {
+
+    private final CheckoutRepository checkoutRepository;
+    private final OrderHistoryRepository orderHistoryRepository;
+    private final UserRepository userRepository;
+    private final BProductRepository bProductRepository;
+    private final MProductRepository mProductRepository;
+    private final StockReservationService stockReservationService;
+
+    public OrderService(CheckoutRepository checkoutRepository,
+                        OrderHistoryRepository orderHistoryRepository,
+                        UserRepository userRepository,
+                        BProductRepository bProductRepository,
+                        MProductRepository mProductRepository,
+                        StockReservationService stockReservationService) {
+        this.checkoutRepository = checkoutRepository;
+        this.orderHistoryRepository = orderHistoryRepository;
+        this.userRepository = userRepository;
+        this.bProductRepository = bProductRepository;
+        this.mProductRepository = mProductRepository;
+        this.stockReservationService = stockReservationService;
+    }
+
+    public CheckoutResponseDTO processGroupedCheckout(String authenticatedUserId, CheckoutRequestDTO checkoutDTO) {
+
+        validateCheckoutFinancials(checkoutDTO);
+
+        // 1. Verify buyer exists and matches JWT identity
+        UserDetails buyer = userRepository.findById(authenticatedUserId)
+                .orElseThrow(() -> new IllegalArgumentException("Buyer account not found: " + authenticatedUserId));
+
+        if (!"ACTIVE".equalsIgnoreCase(buyer.getAccountstatus())) {
+            throw new IllegalStateException("Account must be ACTIVE to place checkouts.");
+        }
+
+        if (checkoutDTO.packages() == null || checkoutDTO.packages().isEmpty()) {//checking the cart
+            throw new IllegalArgumentException("Checkout must contain at least one seller package.");
+        }
+
+        // 2. Generate backend-controlled parent checkout ID (e.g. ORD_2026_9A8B7C)
+        String parentOrderId = "ORD_" + Year.now().getValue() + "_" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+
+        BigDecimal grandTotal = BigDecimal.ZERO;
+        List<OrderHistory> savedPackages = new ArrayList<>();
+
+        // 4. Save Parent Checkout
+        Checkout parentCheckout = new Checkout();
+        parentCheckout.setOrderId(parentOrderId);
+        parentCheckout.setBuyer(buyer);
+        parentCheckout.setTotalCheckoutAmount(grandTotal);
+        checkoutRepository.save(parentCheckout);
+
+        // 3. Process each seller package in a single transaction
+        for (SellerOrderPackageRequestDTO pkgDTO : checkoutDTO.packages()) {
+            UserDetails seller = userRepository.findById(pkgDTO.sellerId())
+                    .orElseThrow(() -> new IllegalArgumentException("Seller not found: " + pkgDTO.sellerId()));
+
+            BigDecimal packageSubtotal = BigDecimal.ZERO;
+
+            for (OrderItemStructure item : pkgDTO.items()) {
+                if (item.getQuantity() == null || item.getQuantity() <= 0) {
+                    throw new IllegalArgumentException("Quantity must be greater than zero for product: " + item.getProductid());
+                }
+
+                // Verify catalog existence and fetch DB unit price (never trust client prices!)
+                BigDecimal dbPrice;
+                int moq;
+
+                if (pkgDTO.sellerRole() == UserRole.BRAND) {
+                    BProductDetailsId bId = new BProductDetailsId(seller.getUserid(), item.getProductid());
+                    BProductDetails bProduct = bProductRepository.findById(bId)
+                            .orElseThrow(() -> new IllegalArgumentException("Brand product not found: " + item.getProductid() + " for brand " + seller.getUserid()));
+                    dbPrice = bProduct.getUnitprice();
+                    moq = bProduct.getMinorderquantity();
+                } else {
+                    MProductDetailsId mId = new MProductDetailsId(seller.getUserid(), item.getProductid());
+                    MProductDetails mProduct = mProductRepository.findById(mId)
+                            .orElseThrow(() -> new IllegalArgumentException("Manufacturer product not found: " + item.getProductid() + " for manufacturer " + seller.getUserid()));
+                    dbPrice = mProduct.getUnitprice();
+                    moq = mProduct.getMinorderquantity();
+                }
+
+                if (item.getQuantity() < moq) {
+                    throw new IllegalArgumentException("Requested quantity " + item.getQuantity() + " is below MOQ (" + moq + ") for product: " + item.getProductid());
+                }
+
+                item.setUnitprice(dbPrice); // Override client-submitted price
+                packageSubtotal = packageSubtotal.add(dbPrice.multiply(BigDecimal.valueOf(item.getQuantity())));
+
+            }
+
+            BigDecimal logistics = pkgDTO.logisticsCost() != null ? pkgDTO.logisticsCost() : BigDecimal.ZERO;
+            BigDecimal packageTotal = packageSubtotal.add(logistics);
+            grandTotal = grandTotal.add(packageTotal);
+
+            OrderHistory packageEntity = new OrderHistory();
+            packageEntity.setId(new OrderHistoryId(parentOrderId, seller.getUserid()));
+            packageEntity.setBuyer(buyer);
+            packageEntity.setSellerrole(pkgDTO.sellerRole());
+            packageEntity.setOrderitems(pkgDTO.items());
+            packageEntity.setSubtotalAmount(packageSubtotal);
+            packageEntity.setLogisticsCost(logistics);
+            packageEntity.setDeliveryAddress(pkgDTO.deliveryAddress());
+            packageEntity.setRequestedDeliveryDate(pkgDTO.requestedDeliveryDate());
+            packageEntity.setStatus(OrderStatus.PENDING);
+
+            savedPackages.add(orderHistoryRepository.saveAndFlush(packageEntity));
+
+            for(OrderItemStructure item : pkgDTO.items()) {
+                stockReservationService.reserveStockFEFO(
+                        parentOrderId, seller.getUserid(), pkgDTO.sellerRole(),
+                        item.getProductid(), item.getQuantity()
+                );
+            }
+
+        }
+
+        //update the grand total, after calculating all the sub-totals
+        parentCheckout.setTotalCheckoutAmount(grandTotal);
+        checkoutRepository.save(parentCheckout);
+
+        List<OrderPackageResponseDTO> packageDtos = savedPackages.stream().map(p -> new OrderPackageResponseDTO(
+                p.getId().getOrderId(), p.getId().getSellerId(), p.getSellerrole(), p.getStatus(),
+                p.getSubtotalAmount(), p.getLogisticsCost(), p.getOrderitems(), p.getDeliveryAddress(),
+                p.getRequestedDeliveryDate(), p.getDeliveryDeducted()
+        )).toList();
+
+        return new CheckoutResponseDTO(parentOrderId, buyer.getUserid(), grandTotal, packageDtos, OffsetDateTime.now());
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderHistory> getOrderHistoryForBuyer(String buyerId) {
+        List<OrderHistory> orders = orderHistoryRepository.findByBuyer_UseridOrderByDateDesc(buyerId);
+        orders.forEach(o -> { if (o.getBuyer() != null) o.getBuyer().getFullname(); });
+        return orders;
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderHistory> getOrderHistoryForSeller(String sellerId) {
+        List<OrderHistory> orders = orderHistoryRepository.findBySeller_UseridOrderByDateDesc(sellerId);
+        orders.forEach(o -> { if (o.getBuyer() != null) o.getBuyer().getFullname(); });
+        return orders;
+    }
+
+    public OrderPackageResponseDTO updatePackageStatus(String authenticatedUserId, String orderId, String sellerId, OrderStatus newStatus, String cancellationReason) {
+        OrderHistoryId id = new OrderHistoryId(orderId, sellerId);
+        OrderHistory orderPackage = orderHistoryRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Order package not found: " + orderId));
+
+        if (!orderPackage.getSeller().getUserid().equals(authenticatedUserId) && !"ADM_2026_001".equals(authenticatedUserId)) {
+            throw new IllegalStateException("Unauthorized: Only the designated seller or admin can update status.");
+        }
+
+        OrderStatus currentStatus = orderPackage.getStatus();
+        if (currentStatus == OrderStatus.DELIVERED || currentStatus == OrderStatus.CANCELLED) {
+            throw new IllegalStateException("Terminal order state cannot be changed.");
+        }
+
+        orderPackage.setStatus(newStatus);
+        if (newStatus == OrderStatus.CANCELLED) {
+            // Release active stock reservations for canceled package
+            stockReservationService.releaseReservationsForOrder(orderId, sellerId);
+        }
+
+        OrderHistory saved = orderHistoryRepository.save(orderPackage);
+
+//        return new OrderPackageResponseDTO(
+//                saved.getId().getOrderId(), saved.getId().getSellerId(), saved.getSellerrole(), saved.getStatus(),
+//                saved.getSubtotalAmount(), saved.getLogisticsCost(), saved.getOrderitems(), saved.getDeliveryAddress(),
+//                saved.getRequestedDeliveryDate(), saved.getDeliveryDeducted()
+//        );
+        return mapToPackageResponseDTO(saved);
+    }
+
+    // Helper method in OrderService.java
+    private OrderPackageResponseDTO mapToPackageResponseDTO(OrderHistory saved) {
+        return new OrderPackageResponseDTO(
+                saved.getId().getOrderId(),
+                saved.getId().getSellerId(),
+                saved.getSellerrole(),
+                saved.getStatus(),
+                saved.getSubtotalAmount(),
+                saved.getLogisticsCost(),
+                saved.getOrderitems(),
+                saved.getDeliveryAddress(),
+                saved.getRequestedDeliveryDate(),
+                saved.getDeliveryDeducted()
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public OrderHistory getOrderById(OrderHistoryId orderId) {
+        return orderHistoryRepository.findById(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("Order not found with ID: " + orderId));
+    }
+
+    private void validateCheckoutFinancials(CheckoutRequestDTO dto) {
+        BigDecimal calculatedGrandTotal = BigDecimal.ZERO;
+        BigDecimal defaultLogisticsCost = new BigDecimal("50.00");
+        BigDecimal gstRate = new BigDecimal("0.18"); // Standard 18% Pharmaceutical GST
+
+        for (SellerOrderPackageRequestDTO pkg : dto.packages()) {
+            BigDecimal packageItemSubtotal = BigDecimal.ZERO;
+
+            for (OrderItemStructure item : pkg.items()) {
+                BigDecimal lineTotal = item.getUnitprice().multiply(BigDecimal.valueOf(item.getQuantity()));
+                packageItemSubtotal = packageItemSubtotal.add(lineTotal);
+            }
+
+            // Apply 18% GST on package item subtotal
+            BigDecimal packageTax = packageItemSubtotal.multiply(gstRate).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal packageLogistics = pkg.logisticsCost() != null ? pkg.logisticsCost() : defaultLogisticsCost;
+
+            // Package Total = Items Subtotal + 18% GST + Logistics
+            BigDecimal expectedPackageTotal = packageItemSubtotal.add(packageTax).add(packageLogistics);
+            calculatedGrandTotal = calculatedGrandTotal.add(expectedPackageTotal);
+        }
+
+        calculatedGrandTotal = calculatedGrandTotal.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal submittedTotal = dto.totalCheckoutAmount().setScale(2, RoundingMode.HALF_UP);
+
+        if (submittedTotal.subtract(calculatedGrandTotal).abs().compareTo(new BigDecimal("0.01")) > 0) {
+            throw new IllegalArgumentException(String.format(
+                    "Checkout financial validation failed: Submitted Grand Total = %s, Calculated (with 18%% GST) = %s",
+                    submittedTotal, calculatedGrandTotal
+            ));
+        }
+    }
+
+}
+
+
+
+
+
+
+
+//@Service
+//@Transactional
+//public class OrderService {
+//
+//    private final OrderHistoryRepository orderHistoryRepository;
+//    private final UserRepository UserRepository;
+//    private final DynamicStockRecordRepository stockViewRepository;
+
+//    public OrderService(OrderHistoryRepository orderHistoryRepository,
+//                        UserRepository UserRepository,
+//                        DynamicStockRecordRepository stockViewRepository) {
+//        this.orderHistoryRepository = orderHistoryRepository;
+//        this.UserRepository = UserRepository;
+//        this.stockViewRepository = stockViewRepository;
+//    }
+//
+//    public OrderHistory placeOrder(OrderRequestDTO orderDTO) throws IllegalArgumentException, IllegalStateException{
+//        // 1. Validate Buyer existence
+//        UserDetails buyer = UserRepository.findById(orderDTO.buyerId())
+//                .orElseThrow(() -> new IllegalArgumentException("Buyer not found with ID: " + orderDTO.buyerId()));
+//
+//        // 2. Validate Items
+//        if (orderDTO.items() == null || orderDTO.items().isEmpty()) {
+//            throw new IllegalArgumentException("Order must contain at least one item.");
+//        }
+//
+//        BigDecimal calculatedTotal = BigDecimal.ZERO;
+//
+//        for (OrderItemStructure item : orderDTO.items()) { //if any of the product is not available, then the order cannot be placed successfully
+//            if (item.getQuantity() == null || item.getQuantity() <= 0) {
+//                throw new IllegalArgumentException("Quantity must be greater than zero for product: " + item.getProductid());
+//            }
+//
+//            Long availableStock = stockViewRepository.findAvailableQuantityByProductId(item.getProductid()).orElse(0L);
+//            if (availableStock < item.getQuantity()) {
+//                throw new IllegalStateException("Insufficient stock for Product ID: " + item.getProductid()
+//                        + ". Requested: " + item.getQuantity() + ", Available: " + availableStock);
+//            }
+//
+//            BigDecimal itemTotal = item.getUnitprice().multiply(BigDecimal.valueOf(item.getQuantity()));
+//            calculatedTotal = calculatedTotal.add(itemTotal);
+//        }
+//
+//        // 3. Construct and Persist Order
+//        OrderHistory order = new OrderHistory();
+//        order.setBuyer(buyer);
+//        order.setSellerrole(orderDTO.sellerRole());
+//        order.setOrderitems(orderDTO.items());
+//        order.setTotalamount(calculatedTotal);
+//        order.setStatus(OrderStatus.PENDING);//the status will be updated with POST requests from the logistics team
+//
+//        // Database trigger 'process_order_validation_routing' executes BEFORE INSERT automatically
+//        return orderHistoryRepository.save(order);
+//    }
+//
+//    @Transactional(readOnly = true)
+//    public List<OrderHistory> getOrderHistoryForBuyer(String buyerId) {
+//        return orderHistoryRepository.findByBuyer_UseridOrderByDateDesc(buyerId);
+//    }
+//
+//    @Transactional(readOnly = true)
+//    public OrderHistory getOrderById(OrderHistoryId orderId) {
+//        return orderHistoryRepository.findById(orderId)
+//                .orElseThrow(() -> new IllegalArgumentException("Order not found with ID: " + orderId));
+//    }
+//
+//    public OrderHistory updateOrderStatus(OrderHistoryId orderId, OrderStatus newStatus) {
+//        OrderHistory order = getOrderById(orderId);
+//        order.setStatus(newStatus);
+//        return orderHistoryRepository.save(order);
+//    }
+//}
+
+### FILE: ProductCatalogService.java
+package com.springboot.pharmaos.pharmaos_backend.service;
+
+import com.springboot.pharmaos.pharmaos_backend.dto.BProductRequestDTO;
+import com.springboot.pharmaos.pharmaos_backend.dto.BProductResponseDTO;
+import com.springboot.pharmaos.pharmaos_backend.dto.MProductRequestDTO;
+import com.springboot.pharmaos.pharmaos_backend.dto.MProductResponseDTO;
+import com.springboot.pharmaos.pharmaos_backend.dto.projection.BrandComparisonProjection;
+import com.springboot.pharmaos.pharmaos_backend.dto.projection.FactoryProductDetailProjection;
+import com.springboot.pharmaos.pharmaos_backend.dto.projection.GenericMaterialSummaryProjection;
+import com.springboot.pharmaos.pharmaos_backend.dto.projection.GenericSaltExplorationProjection;
+import com.springboot.pharmaos.pharmaos_backend.entity.*;
+import com.springboot.pharmaos.pharmaos_backend.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,141 +762,496 @@ import java.util.List;
 
 @Service
 @Transactional
-public class OrderService {
-
-    private final OrderHistoryRepository orderHistoryRepository;
-    private final UserRepository UserRepository;
-    private final DynamicStockRecordRepository stockViewRepository;
-
-    public OrderService(OrderHistoryRepository orderHistoryRepository,
-                        UserRepository UserRepository,
-                        DynamicStockRecordRepository stockViewRepository) {
-        this.orderHistoryRepository = orderHistoryRepository;
-        this.UserRepository = UserRepository;
-        this.stockViewRepository = stockViewRepository;
-    }
-
-    public OrderHistory placeOrder(OrderRequestDTO orderDTO) throws IllegalArgumentException, IllegalStateException{
-        // 1. Validate Buyer existence
-        UserDetails buyer = UserRepository.findById(orderDTO.buyerId())
-                .orElseThrow(() -> new IllegalArgumentException("Buyer not found with ID: " + orderDTO.buyerId()));
-
-        // 2. Validate Items
-        if (orderDTO.items() == null || orderDTO.items().isEmpty()) {
-            throw new IllegalArgumentException("Order must contain at least one item.");
-        }
-
-        BigDecimal calculatedTotal = BigDecimal.ZERO;
-
-        for (OrderItemStructure item : orderDTO.items()) {
-            if (item.getQuantity() == null || item.getQuantity() <= 0) {
-                throw new IllegalArgumentException("Quantity must be greater than zero for product: " + item.getProductid());
-            }
-
-            Long availableStock = stockViewRepository.findAvailableQuantityByProductId(item.getProductid()).orElse(0L);
-            if (availableStock < item.getQuantity()) {
-                throw new IllegalStateException("Insufficient stock for Product ID: " + item.getProductid()
-                        + ". Requested: " + item.getQuantity() + ", Available: " + availableStock);
-            }
-
-            BigDecimal itemTotal = item.getUnitprice().multiply(BigDecimal.valueOf(item.getQuantity()));
-            calculatedTotal = calculatedTotal.add(itemTotal);
-        }
-
-        // 3. Construct and Persist Order
-        OrderHistory order = new OrderHistory();
-        order.setBuyer(buyer);
-        order.setSellerrole(orderDTO.sellerRole());
-        order.setOrderitems(orderDTO.items());
-        order.setTotalamount(calculatedTotal);
-        order.setStatus(OrderStatus.PENDING);
-
-        // Database trigger 'process_order_validation_routing' executes BEFORE INSERT automatically
-        return orderHistoryRepository.save(order);
-    }
-
-    @Transactional(readOnly = true)
-    public List<OrderHistory> getOrderHistoryForBuyer(Integer buyerId) {
-        return orderHistoryRepository.findByBuyer_UseridOrderByDateDesc(buyerId);
-    }
-
-    @Transactional(readOnly = true)
-    public OrderHistory getOrderById(Integer orderId) {
-        return orderHistoryRepository.findById(orderId)
-                .orElseThrow(() -> new IllegalArgumentException("Order not found with ID: " + orderId));
-    }
-
-    public OrderHistory updateOrderStatus(Integer orderId, OrderStatus newStatus) {
-        OrderHistory order = getOrderById(orderId);
-        order.setStatus(newStatus);
-        return orderHistoryRepository.save(order);
-    }
-}
-
-### FILE: ProductCatalogService.java
-package com.springboot.pharmaos.pharmaos_backend.service;
-
-import com.springboot.pharmaos.pharmaos_backend.dto.projection.BrandComparisonProjection;
-import com.springboot.pharmaos.pharmaos_backend.dto.projection.FactoryProductDetailProjection;
-import com.springboot.pharmaos.pharmaos_backend.dto.projection.GenericMaterialSummaryProjection;
-import com.springboot.pharmaos.pharmaos_backend.dto.projection.GenericSaltExplorationProjection;
-import com.springboot.pharmaos.pharmaos_backend.entity.BProductDetails;
-import com.springboot.pharmaos.pharmaos_backend.entity.MProductDetails;
-import com.springboot.pharmaos.pharmaos_backend.repository.*;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
-import java.util.Optional;
-
-@Service
-@Transactional(readOnly = true)
 public class ProductCatalogService {
 
     private final DynamicStockRecordRepository stockViewRepository;
     private final BProductRepository bProductRepository;
     private final MProductRepository mProductRepository;
+    private final UserRepository userRepository;
 
     public ProductCatalogService(DynamicStockRecordRepository stockViewRepository,
                                  BProductRepository bProductRepository,
-                                 MProductRepository mProductRepository) {
+                                 MProductRepository mProductRepository,
+                                 UserRepository userRepository) {
         this.stockViewRepository = stockViewRepository;
         this.bProductRepository = bProductRepository;
         this.mProductRepository = mProductRepository;
+        this.userRepository = userRepository;
     }
 
-    // Strategy 1: Generic materials summary for Brand users
+    // =========================================================================
+    // BRAND PRODUCT CATALOGUE MANAGEMENT
+    // =========================================================================
+    public BProductResponseDTO createBrandProduct(String authenticatedUserId, BProductRequestDTO dto) {
+        UserDetails brandUser = userRepository.findById(authenticatedUserId)
+                .orElseThrow(() -> new IllegalArgumentException("Brand user not found: " + authenticatedUserId));
+
+        BProductDetails entity = new BProductDetails();
+        entity.setId(new BProductDetailsId(authenticatedUserId, dto.productId()));
+        entity.setBrand(brandUser);
+        entity.setProductname(dto.productName());
+        entity.setBrandname(dto.brandName());
+        entity.setSaltcomposition(dto.saltComposition());
+        entity.setDrugstrength(dto.drugStrength());
+        entity.setDosageform(dto.dosageForm());
+        entity.setTherapeuticcategory(dto.therapeuticCategory());
+        entity.setUnitprice(dto.unitPrice());
+        entity.setMinorderquantity(dto.minOrderQuantity());
+        entity.setSchemedetails(dto.schemeDetails());
+        entity.setIsavailable(dto.isAvailable() != null ? dto.isAvailable() : true);
+
+        // Optional Registered Manufacturer Lookup
+        if (dto.manufacturerId() != null && !dto.manufacturerId().isBlank()) {
+            UserDetails mfgUser = userRepository.findById(dto.manufacturerId())
+                    .orElseThrow(() -> new IllegalArgumentException("Registered Manufacturer not found: " + dto.manufacturerId()));
+            entity.setManufacturer(mfgUser);
+        } else {
+            entity.setManufacturer(null);
+        }
+
+        BProductDetails saved = bProductRepository.save(entity);
+        return mapToBProductResponseDTO(saved);
+    }
+
+    public BProductResponseDTO patchBrandProduct(String authenticatedUserId, String productId, BProductRequestDTO dto) {
+        BProductDetailsId bId = new BProductDetailsId(authenticatedUserId, productId);
+        BProductDetails product = bProductRepository.findById(bId)
+                .orElseThrow(() -> new IllegalArgumentException("Brand product not found: " + productId));
+
+        if (dto.productName() != null && !dto.productName().isBlank()) product.setProductname(dto.productName());
+        if (dto.brandName() != null && !dto.brandName().isBlank()) product.setBrandname(dto.brandName());
+        if (dto.saltComposition() != null) product.setSaltcomposition(dto.saltComposition());
+        if (dto.drugStrength() != null) product.setDrugstrength(dto.drugStrength());
+        if (dto.dosageForm() != null) product.setDosageform(dto.dosageForm());
+        if (dto.therapeuticCategory() != null) product.setTherapeuticcategory(dto.therapeuticCategory());
+        if (dto.productLogoUrl() != null) product.setProductlogourl(dto.productLogoUrl());
+        if (dto.unitPrice() != null && dto.unitPrice().doubleValue() > 0) product.setUnitprice(dto.unitPrice());
+        if (dto.minOrderQuantity() != null && dto.minOrderQuantity() > 0) product.setMinorderquantity(dto.minOrderQuantity());
+        if (dto.schemeDetails() != null) product.setSchemedetails(dto.schemeDetails());
+        if (dto.isAvailable() != null) product.setIsavailable(dto.isAvailable());
+
+        if (dto.manufacturerId() != null) {
+            UserDetails mfg = userRepository.findById(dto.manufacturerId()).orElse(null);
+            product.setManufacturer(mfg);
+        }
+
+        BProductDetails updated = bProductRepository.save(product);
+        return mapToBProductResponseDTO(updated);
+    }
+
+    @Transactional(readOnly = true)
+    public List<BProductResponseDTO> getBrandProducts(String brandId) {
+        return bProductRepository.findByIdBrandid(brandId).stream().map(this::mapToBProductResponseDTO).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public BProductResponseDTO getBrandProductById(String brandId, String productId) {
+        BProductDetailsId bId = new BProductDetailsId(brandId, productId);
+        BProductDetails product = bProductRepository.findById(bId)
+                .orElseThrow(() -> new IllegalArgumentException("Brand product not found: " + productId));
+        return mapToBProductResponseDTO(product);
+    }
+
+    // =========================================================================
+    // MANUFACTURER PRODUCT CATALOGUE MANAGEMENT
+    // =========================================================================
+
+    public MProductResponseDTO createManufacturerProduct(String authenticatedUserId, MProductRequestDTO dto) {
+        UserDetails seller = userRepository.findById(authenticatedUserId)
+                .orElseThrow(() -> new IllegalArgumentException("User account not found: " + authenticatedUserId));
+
+        if (seller.getRole() != UserRole.MANUFACTURER) {
+            throw new IllegalArgumentException("Only MANUFACTURER accounts can register raw materials.");
+        }
+        if (!"ACTIVE".equalsIgnoreCase(seller.getAccountstatus())) {
+            throw new IllegalStateException("Account must be ACTIVE to manage catalog.");
+        }
+
+        if (dto.productId() == null || dto.productId().isBlank()) {
+            throw new IllegalArgumentException("Product ID is required.");
+        }
+        if (dto.productName() == null || dto.productName().isBlank()) {
+            throw new IllegalArgumentException("Product name is required.");
+        }
+        if (dto.casNumber() == null || dto.casNumber().isBlank()) {
+            throw new IllegalArgumentException("CAS number is required.");
+        }
+        if (dto.unitPrice() == null || dto.unitPrice().doubleValue() <= 0) {
+            throw new IllegalArgumentException("Unit price must be greater than zero.");
+        }
+
+        MProductDetailsId mId = new MProductDetailsId(seller.getUserid(), dto.productId());
+        if (mProductRepository.existsById(mId)) {
+            throw new IllegalArgumentException("Product " + dto.productId() + " already exists under manufacturer " + seller.getUserid());
+        }
+
+        MProductDetails product = new MProductDetails();
+        product.setId(mId);
+        product.setManufacturer(seller);
+        product.setProductname(dto.productName());
+        product.setCasnumber(dto.casNumber());
+        product.setDrugstrength(dto.drugStrength() != null ? dto.drugStrength() : "API Grade");
+        product.setDosageform(dto.dosageForm() != null ? dto.dosageForm() : "Powder");
+        product.setChemicalgrade(dto.chemicalGrade() != null ? dto.chemicalGrade() : "USP");
+        product.setPuritypercentage(dto.purityPercentage() != null ? dto.purityPercentage() : new java.math.BigDecimal("99.00"));
+        product.setUnitprice(dto.unitPrice());
+        product.setMinorderquantity(dto.minOrderQuantity() != null && dto.minOrderQuantity() > 0 ? dto.minOrderQuantity() : 1);
+        product.setLeadtimedays(dto.leadTimeDays() != null && dto.leadTimeDays() >= 0 ? dto.leadTimeDays() : 7);
+        product.setRegulatorycertificates(dto.regulatoryCertificates());
+        product.setAvailabilitystatus(dto.availabilityStatus() != null ? dto.availabilityStatus() : true);
+
+        MProductDetails saved = mProductRepository.save(product);
+        return mapToMResponse(saved);
+    }
+
+    public MProductResponseDTO patchManufacturerProduct(String authenticatedUserId, String productId, MProductRequestDTO dto) {
+        MProductDetailsId mId = new MProductDetailsId(authenticatedUserId, productId);
+        MProductDetails product = mProductRepository.findById(mId)
+                .orElseThrow(() -> new IllegalArgumentException("Manufacturer product not found: " + productId));
+
+        if (dto.productName() != null && !dto.productName().isBlank()) product.setProductname(dto.productName());
+        if (dto.casNumber() != null && !dto.casNumber().isBlank()) product.setCasnumber(dto.casNumber());
+        if (dto.drugStrength() != null) product.setDrugstrength(dto.drugStrength());
+        if (dto.dosageForm() != null) product.setDosageform(dto.dosageForm());
+        if (dto.chemicalGrade() != null) product.setChemicalgrade(dto.chemicalGrade());
+        if (dto.purityPercentage() != null) product.setPuritypercentage(dto.purityPercentage());
+        if (dto.unitPrice() != null && dto.unitPrice().doubleValue() > 0) product.setUnitprice(dto.unitPrice());
+        if (dto.minOrderQuantity() != null && dto.minOrderQuantity() > 0) product.setMinorderquantity(dto.minOrderQuantity());
+        if (dto.leadTimeDays() != null && dto.leadTimeDays() >= 0) product.setLeadtimedays(dto.leadTimeDays());
+        if (dto.regulatoryCertificates() != null) product.setRegulatorycertificates(dto.regulatoryCertificates());
+        if (dto.availabilityStatus() != null) product.setAvailabilitystatus(dto.availabilityStatus());
+
+        MProductDetails updated = mProductRepository.save(product);
+        return mapToMResponse(updated);
+    }
+
+    @Transactional(readOnly = true)
+    public List<MProductResponseDTO> getManufacturerProducts(String manufacturerId) {
+        return mProductRepository.findByIdManufacturerid(manufacturerId).stream().map(this::mapToMResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public MProductResponseDTO getManufacturerProductById(String manufacturerId, String productId) {
+        MProductDetailsId mId = new MProductDetailsId(manufacturerId, productId);
+        MProductDetails product = mProductRepository.findById(mId)
+                .orElseThrow(() -> new IllegalArgumentException("Manufacturer product not found: " + productId));
+        return mapToMResponse(product);
+    }
+
+    // =========================================================================
+    // MARKETPLACE READ-ONLY DISCOVERY QUERIES
+    // =========================================================================
+
+    @Transactional(readOnly = true)
     public List<GenericMaterialSummaryProjection> getGenericMaterialSummaries() {
         return stockViewRepository.findGenericMaterialSummaries();
     }
 
-    // Strategy 2: Factory offers for a generic material
+    @Transactional(readOnly = true)
     public List<FactoryProductDetailProjection> getFactoryOffersForProduct(String productName) {
         return stockViewRepository.findFactoryOffersForProduct(productName);
     }
 
-    // Strategy 3: Salt composition exploration for Stockist users
+    @Transactional(readOnly = true)
     public List<GenericSaltExplorationProjection> exploreProductsBySaltComposition() {
         return stockViewRepository.exploreProductsBySaltComposition();
     }
 
-    // Strategy 4: Brand deal comparison for a clicked salt, strength, and form
+    @Transactional(readOnly = true)
     public List<BrandComparisonProjection> compareBrandsForFormulation(String saltComposition, Short drugStrength, String dosageForm) {
         return stockViewRepository.compareBrandsForFormulation(saltComposition, drugStrength, dosageForm);
     }
 
-    // Strategy 5: Dynamic available quantity lookup
+    @Transactional(readOnly = true)
     public Long checkAvailableStock(String productId) {
         return stockViewRepository.findAvailableQuantityByProductId(productId).orElse(0L);
     }
 
-    public Optional<BProductDetails> getBrandProductById(String productId) {
-        return bProductRepository.findById(productId);
+    // Helpers
+    private BProductResponseDTO mapToBProductResponseDTO(BProductDetails b) {
+        return new BProductResponseDTO(
+                b.getId().getBrandid(),
+                b.getId().getProductid(),
+                b.getProductname(),
+                b.getBrandname(),
+                b.getSaltcomposition(),
+                b.getDrugstrength(),
+                b.getDosageform(),
+                b.getTherapeuticcategory(),
+                b.getManufacturer() != null ? b.getManufacturer().getUserid() : null,
+                b.getProductlogourl(),
+                b.getUnitprice(),
+                b.getMinorderquantity(),
+                b.getSchemedetails(),
+                b.getAvailablequantity(),
+                b.getIsavailable(),
+                b.getCreatedat(),
+                b.getUpdatedat()
+        );
     }
 
-    public Optional<MProductDetails> getManufacturerProductById(String productId) {
-        return mProductRepository.findById(productId);
+    private MProductResponseDTO mapToMResponse(MProductDetails m) {
+        return new MProductResponseDTO(
+                m.getId().getManufacturerid(),
+                m.getId().getProductid(),
+                m.getProductname(),
+                m.getCasnumber(),
+                m.getDrugstrength(),
+                m.getDosageform(),
+                m.getChemicalgrade(),
+                m.getPuritypercentage(),
+                m.getUnitprice(),
+                m.getMinorderquantity(),
+                m.getAvailablequantity(),
+                m.getAvailabilitystatus(),
+                m.getLeadtimedays(),
+                m.getRegulatorycertificates(),
+                m.getCreatedat(),
+                m.getUpdatedat()
+        );
     }
+
+    @Transactional(readOnly = true)
+    public List<FactoryProductDetailProjection> getFactoryOffersBySpec(
+            String casNumber, String chemicalGrade, BigDecimal purityPercentage, String dosageForm) {
+        return stockViewRepository.findFactoryOffersBySpec(casNumber, chemicalGrade, purityPercentage, dosageForm);
+    }
+
+    @Transactional(readOnly = true)
+    public Long checkAvailableStockForSeller(String sellerId, String productId) {
+        return stockViewRepository.findAvailableQuantityBySellerAndProductId(sellerId, productId).orElse(0L);
+    }
+
+    @Transactional(readOnly = true)
+    public List<DynamicStockRecordView> getLowStockAlertsForSeller(String sellerId) {
+        return stockViewRepository.findLowStockProductsForSeller(sellerId);
+    }
+
+}
+
+### FILE: ReturnService.java
+package com.springboot.pharmaos.pharmaos_backend.service;
+
+import com.springboot.pharmaos.pharmaos_backend.dto.ReturnOrderRequestDTO;
+import com.springboot.pharmaos.pharmaos_backend.entity.*;
+import com.springboot.pharmaos.pharmaos_backend.repository.OrderHistoryRepository;
+import com.springboot.pharmaos.pharmaos_backend.repository.ReturnedOrdersRepository;
+import com.springboot.pharmaos.pharmaos_backend.repository.UserRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+@Transactional
+public class ReturnService {
+
+    private final ReturnedOrdersRepository returnRepository;
+    private final OrderHistoryRepository orderHistoryRepository;
+    private final UserRepository userRepository;
+
+    public ReturnService(ReturnedOrdersRepository returnRepository,
+                         OrderHistoryRepository orderHistoryRepository,
+                         UserRepository userRepository) {
+        this.returnRepository = returnRepository;
+        this.orderHistoryRepository = orderHistoryRepository;
+        this.userRepository = userRepository;
+    }
+
+    public ReturnedOrders requestReturn(String authenticatedUserId, ReturnOrderRequestDTO returnDTO) {
+        OrderHistoryId packageId = new OrderHistoryId(returnDTO.orderId(), returnDTO.sellerId());
+        OrderHistory orderPackage = orderHistoryRepository.findById(packageId)
+                .orElseThrow(() -> new IllegalArgumentException("Order package not found: " + returnDTO.orderId()));
+
+        // 1. Ownership & Role Validation
+        if (!orderPackage.getBuyer().getUserid().equals(authenticatedUserId)) {
+            throw new IllegalStateException("Unauthorized: You can only request returns for your own orders.");
+        }
+
+        // 2. Package Fulfillment Status Check (Delivered Only)
+        if (orderPackage.getStatus() != OrderStatus.DELIVERED) {
+            throw new IllegalStateException("Returns are permitted strictly for DELIVERED order packages.");
+        }
+
+        // 3. Duplicate Active Return Check
+        List<ReturnedOrders> existingReturns = returnRepository.findByOrderIdAndSellerId(returnDTO.orderId(), returnDTO.sellerId());
+        boolean hasActiveReturn = existingReturns.stream()
+                .anyMatch(r -> r.getStatus() == ReturnStatus.PENDING || r.getStatus() == ReturnStatus.APPROVED);
+        if (hasActiveReturn) {
+            throw new IllegalStateException("An active return request already exists for this order package.");
+        }
+
+        // 4. Validate Non-Empty Returned Items
+        if (returnDTO.returnedItems() == null || returnDTO.returnedItems().isEmpty()) {
+            throw new IllegalArgumentException("Return request must contain at least one returned item.");
+        }
+
+        ReturnedOrders returnRecord = new ReturnedOrders();
+        returnRecord.setOrderId(returnDTO.orderId());
+        returnRecord.setSellerId(returnDTO.sellerId());
+        returnRecord.setBuyer(orderPackage.getBuyer());
+        returnRecord.setOrder(orderPackage);
+        returnRecord.setReturneditems(returnDTO.returnedItems());
+        returnRecord.setReason(returnDTO.reason());
+        returnRecord.setStatus(ReturnStatus.PENDING);
+        returnRecord.setReceived(false);
+        returnRecord.setResellable(false);
+
+        return returnRepository.save(returnRecord);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReturnedOrders> getReturnsForBuyer(String authenticatedUserId, String buyerId) {
+        if (!authenticatedUserId.equals(buyerId)) {
+            throw new IllegalStateException("Unauthorized: You cannot access return records for another buyer.");
+        }
+        return returnRepository.findByBuyer_UseridOrderByCreatedatDesc(buyerId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReturnedOrders> getReturnsForSeller(String authenticatedUserId, String sellerId) {
+        if (!authenticatedUserId.equals(sellerId)) {
+            throw new IllegalStateException("Unauthorized: You cannot access incoming return records for another seller.");
+        }
+        return returnRepository.findBySellerIdOrderByCreatedatDesc(sellerId);
+    }
+
+    public ReturnedOrders updateReturnStatus(String authenticatedUserId, Long returnId, ReturnStatus newStatus, String comments) {
+        ReturnedOrders returnRecord = returnRepository.findById(returnId)
+                .orElseThrow(() -> new IllegalArgumentException("Return record not found with ID: " + returnId));
+
+        if (!returnRecord.getSellerId().equals(authenticatedUserId)) {
+            throw new IllegalStateException("Unauthorized: Only the designated seller can modify return status.");
+        }
+
+        returnRecord.setStatus(newStatus);
+        if (newStatus == ReturnStatus.COMPLETED) {
+            returnRecord.setReceived(true);
+        }
+        return returnRepository.save(returnRecord);
+    }
+
+}
+
+### FILE: StockReservationService.java
+package com.springboot.pharmaos.pharmaos_backend.service;
+
+import com.springboot.pharmaos.pharmaos_backend.entity.BatchDetails;
+import com.springboot.pharmaos.pharmaos_backend.entity.StockReservation;
+import com.springboot.pharmaos.pharmaos_backend.entity.UserRole;
+import com.springboot.pharmaos.pharmaos_backend.repository.BatchDetailsRepository;
+import com.springboot.pharmaos.pharmaos_backend.repository.StockReservationRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.List;
+
+@Service
+@Transactional
+public class StockReservationService {
+
+    private final BatchDetailsRepository batchRepository;
+    private final StockReservationRepository reservationRepository;
+
+    public StockReservationService(BatchDetailsRepository batchRepository, StockReservationRepository reservationRepository) {
+        this.batchRepository = batchRepository;
+        this.reservationRepository = reservationRepository;
+    }
+
+    public List<StockReservation> reserveStockFEFO(String orderId, String sellerId, UserRole sellerRole, String productId, int requestedQuantity) {
+
+        // 1. Lock physical batch rows in FEFO order (PESSIMISTIC_WRITE)
+        List<BatchDetails> batches = batchRepository.findAvailableBatchesForFEFO(sellerId, productId, sellerRole);
+
+        int remainingToReserve = requestedQuantity;
+        List<StockReservation> reservations = new ArrayList<>();
+
+        for (BatchDetails batch : batches) {
+            if (remainingToReserve <= 0) break;
+
+            int physicalQty = batch.getRecordedquantity();
+            if (physicalQty <= 0) continue;
+
+            // Extract composite batch identity attributes
+            String supplierId = batch.getId().getSupplierid();
+            String pId = batch.getId().getProductid();
+            String batchNum = batch.getId().getBatchnumber();
+            String unregMfg = (batch.getId().getUnregisteredmanufacturername() != null &&
+                    !batch.getId().getUnregisteredmanufacturername().isBlank())
+                    ? batch.getId().getUnregisteredmanufacturername() : "Primary_Source";
+
+            // 2. Query active reserved quantity for exact batch identity
+            Integer activeReserved = reservationRepository.sumActiveReservedQuantityForBatch(
+                    supplierId, pId, batchNum, unregMfg
+            );
+            int activeReservedQty = activeReserved != null ? activeReserved : 0;
+
+            // 3. Calculate Net Available Stock
+            int netAvailable = physicalQty - activeReservedQty;
+            if (netAvailable <= 0) continue;
+
+            int allocateQty = Math.min(remainingToReserve, netAvailable);
+
+            StockReservation res = new StockReservation();
+            res.setOrderId(orderId);
+            res.setSellerId(sellerId);
+            res.setProductId(productId);
+            res.setSupplierId(supplierId);
+            res.setSupplierRole(batch.getSupplierrole());
+            res.setBatchNumber(batchNum);
+            res.setUnregisteredManufacturerName(unregMfg);
+            res.setReservedQuantity(allocateQty);
+            res.setStatus("ACTIVE");
+
+            reservations.add(res);
+            remainingToReserve -= allocateQty;
+        }
+
+        // 4. All-or-nothing failure guard
+        if (remainingToReserve > 0) {
+            throw new IllegalStateException("Insufficient available stock to fulfill requested quantity for product: " + productId);
+        }
+
+        return reservationRepository.saveAll(reservations);
+    }
+
+    public void releaseReservationsForOrder(String orderId, String sellerId) {
+//        StockReservation stockReservation = StockReservationRepository.findByOrderIdAndSellerIdAndStatus(orderId, sellerId);
+//        StockReservationRepository.deleteByID(stockReservation);
+        List<StockReservation> activeReservations = StockReservationRepository.findByOrderIdAndSellerIdAndStatus(orderId, sellerId, "ACTIVE");
+
+        for (StockReservation reservation : activeReservations) {
+            reservation.setStatus("RELEASED");
+        }
+        reservationRepository.saveAll(activeReservations);
+    }
+}
+
+### FILE: TokenCleanupScheduler.java
+package com.springboot.pharmaos.pharmaos_backend.service;
+
+import com.springboot.pharmaos.pharmaos_backend.repository.RefreshTokenRepository;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.OffsetDateTime;
+
+public class TokenCleanupScheduler {
+
+    private final RefreshTokenRepository refreshTokenRepository;
+
+    public TokenCleanupScheduler(RefreshTokenRepository refreshTokenRepository) {
+        this.refreshTokenRepository = refreshTokenRepository;
+    }
+
+    @Scheduled(cron = "0 0 3 * * ?") // Daily at 3:00 AM
+    @Transactional
+    public void purgeExpiredAndRevokedTokens() {
+        OffsetDateTime threshold = OffsetDateTime.now().minusDays(7);
+        refreshTokenRepository.deleteExpiredOrRevokedTokensOlderThan(threshold);
+    }
+
 }
 
 ### FILE: UserService.java
@@ -174,11 +1274,11 @@ public class UserService {
     public UserService(UserRepository userRepository) {
         this.userRepository = userRepository;
     }
-
-    public Optional<UserDTO> getUserProfile(Integer userId) {
-        return userRepository.findById(userId)
-                .map(u -> new UserDTO(u.getUserid(), u.getFullname(), u.getEmailid(), u.getPhoneno(), u.getRole(), u.getAccountstatus()));
-    }
+//
+//    public Optional<UserDTO> getUserProfile(String userId) {
+//        return userRepository.findById(userId)
+//                .map(u -> new UserDTO(u.getUserid(), u.getFullname(), u.getEmailid(), u.getPhoneno(), u.getRole(), u.getAccountstatus()));
+//    }
 
     public Optional<UserDetails> findByEmail(String email) {
         return userRepository.findByEmailid(email);

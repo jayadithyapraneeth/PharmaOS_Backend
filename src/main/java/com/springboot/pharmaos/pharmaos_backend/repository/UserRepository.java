@@ -9,7 +9,7 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 
 @Repository
-public interface UserRepository extends JpaRepository<UserDetails, Integer> {
+public interface UserRepository extends JpaRepository<UserDetails, String> {
     Optional<UserDetails> findByEmailid(String emailid);
     Optional<UserDetails> findByPhoneno(String phoneno);
     List<UserDetails> findByRole(UserRole role);

@@ -5,9 +5,9 @@ import com.springboot.pharmaos.pharmaos_backend.entity.OrderItemStructure;
 import java.util.List;
 
 public record ReturnOrderRequestDTO(
-        Integer orderId,
-        Integer buyerId,
-        Integer sellerId,
+        String orderId,
+        String buyerId,
+        String sellerId,
         List<OrderItemStructure> returnedItems,
         String reason
 ) {}
