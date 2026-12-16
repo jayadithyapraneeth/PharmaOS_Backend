@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PharmaOS - Authentication Test Console</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --success: #16a34a;
+            --danger: #dc2626;
+            --bg: #f8fafc;
+            --card-bg: #ffffff;
+            --border: #e2e8f0;
+            --text: #1e293b;
+            --text-muted: #64748b;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        body { background: var(--bg); color: var(--text); padding: 24px; line-height: 1.5; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 2px solid var(--border); }
+        h1 { font-size: 1.8rem; color: #0f172a; }
+        .badge-status { padding: 6px 14px; border-radius: 9999px; font-weight: 600; font-size: 0.85rem; background: #e0f2fe; color: #0369a1; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+        @media(max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+        .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 24px; }
+        .card h2 { font-size: 1.25rem; margin-bottom: 12px; color: #1e293b; display: flex; align-items: center; justify-content: space-between; }
+        .form-group { margin-bottom: 12px; }
+        label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; color: var(--text-muted); }
+        input, select { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.95rem; }
+        input:focus, select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.15); }
+        .btn-group { display: flex; gap: 8px; margin-top: 14px; }
+        button { cursor: pointer; padding: 10px 16px; border: none; border-radius: 6px; font-weight: 600; font-size: 0.9rem; transition: background 0.15s ease; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--primary-hover); }
+        .btn-secondary { background: #e2e8f0; color: #334155; }
+        .btn-secondary:hover { background: #cbd5e1; }
+        .btn-success { background: var(--success); color: white; }
+        .btn-success:hover { background: #15803d; }
+        .console-panel { background: #0f172a; color: #f8fafc; border-radius: 12px; padding: 20px; min-height: 420px; }
+        .console-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 10px; margin-bottom: 14px; }
+        .console-status { font-weight: 700; padding: 4px 10px; border-radius: 6px; font-size: 0.85rem; }
+        .status-success { background: #15803d; color: #dcfce7; }
+        .status-error { background: #b91c1c; color: #fee2e2; }
+        .status-neutral { background: #475569; color: #f1f5f9; }
+        pre { background: #020617; padding: 14px; border-radius: 8px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.88rem; color: #38bdf8; min-height: 300px; white-space: pre-wrap; word-break: break-all; }
+        .tag { font-size: 0.75rem; padding: 2px 8px; border-radius: 4px; font-weight: 600; text-transform: uppercase; }
+        .tag-post { background: #fef08a; color: #854d0e; }
+        .tag-get { background: #bbf7d0; color: #166534; }
+        .quick-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        .quick-link { font-size: 0.8rem; color: var(--primary); text-decoration: none; background: #eff6ff; padding: 4px 10px; border-radius: 6px; border: 1px solid #bfdbfe; }
+        .quick-link:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div>
+                <h1>💊 PharmaOS Auth Testing Console</h1>
+                <p style="color: var(--text-muted); font-size: 0.9rem;">Test Registration, Login, Profile & Password Reset directly in your browser.</p>
+            </div>
+            <div id="backend-status" class="badge-status">Checking backend...</div>
+        </header>
+
+        <div class="grid">
+            <!-- Left Column: Forms -->
+            <div>
+                <!-- Registration Card -->
+                <div class="card">
+                    <h2>
+                        <span>1. Register New User</span>
+                        <span class="tag tag-post">POST</span>
+                    </h2>
+                    <div class="form-group">
+                        <label>Full Name</label>
+                        <input type="text" id="reg-fullname" value="Alice Sharma">
+                    </div>
+                    <div class="form-group">
+                        <label>Email Address</label>
+                        <input type="email" id="reg-email" value="alice@pharmaos.com">
+                    </div>
+                    <div class="form-group">
+                        <label>Password</label>
+                        <input type="password" id="reg-password" value="Secret123">
+                    </div>
+                    <div class="form-group">
+                        <label>Phone Number (10 digits)</label>
+                        <input type="text" id="reg-phone" value="9876543211">
+                    </div>
+                    <div class="form-group">
+                        <label>Role</label>
+                        <select id="reg-role">
+                            <option value="STOCKIST">STOCKIST</option>
+                            <option value="BRAND">BRAND</option>
+                            <option value="MANUFACTURER">MANUFACTURER</option>
+                            <option value="ADMINISTRATOR">ADMINISTRATOR</option>
+                        </select>
+                    </div>
+                    <div class="btn-group">
+                        <button class="btn-primary" onclick="submitRegister()">Register User</button>
+                        <button class="btn-secondary" onclick="randomizeRegister()">Generate Random</button>
+                    </div>
+                </div>
+
+                <!-- Login Card -->
+                <div class="card">
+                    <h2>
+                        <span>2. Login User</span>
+                        <span class="tag tag-post">POST</span>
+                    </h2>
+                    <div class="form-group">
+                        <label>User Identifier (Email / User ID / Phone)</label>
+                        <input type="text" id="login-identifier" value="alice@pharmaos.com">
+                    </div>
+                    <div class="form-group">
+                        <label>Password</label>
+                        <input type="password" id="login-password" value="Secret123">
+                    </div>
+                    <div class="form-group">
+                        <label>Role (Optional)</label>
+                        <select id="login-role">
+                            <option value="">(Any / Auto-detect)</option>
+                            <option value="STOCKIST">STOCKIST</option>
+                            <option value="BRAND">BRAND</option>
+                            <option value="MANUFACTURER">MANUFACTURER</option>
+                            <option value="ADMINISTRATOR">ADMINISTRATOR</option>
+                        </select>
+                    </div>
+                    <div class="btn-group">
+                        <button class="btn-success" onclick="submitLogin()">Log In</button>
+                    </div>
+                </div>
+
+                <!-- Profile & Password Reset Card -->
+                <div class="card">
+                    <h2>
+                        <span>3. Profile & Password Reset</span>
+                        <span class="tag tag-get">GET</span>
+                    </h2>
+                    <div class="form-group">
+                        <label>User ID or Email to fetch profile</label>
+                        <div style="display: flex; gap: 8px;">
+                            <input type="text" id="profile-id" placeholder="e.g. 1 or alice@pharmaos.com" value="1">
+                            <button class="btn-secondary" onclick="fetchProfile()">Fetch Profile</button>
+                        </div>
+                    </div>
+                    <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border);">
+                        <label style="font-weight: 700; margin-bottom: 8px;">Reset Password (POST)</label>
+                        <div class="form-group">
+                            <input type="email" id="reset-email" placeholder="Email" value="alice@pharmaos.com">
+                        </div>
+                        <div class="form-group">
+                            <input type="password" id="reset-old-pass" placeholder="Old Password" value="Secret123">
+                        </div>
+                        <div class="form-group">
+                            <input type="password" id="reset-new-pass" placeholder="New Password" value="NewSecret456">
+                        </div>
+                        <button class="btn-secondary" onclick="submitPasswordReset()">Reset Password</button>
+                    </div>
+                </div>
+
+                <!-- Quick Browser GET Links -->
+                <div class="card">
+                    <h2>Browser Direct Links</h2>
+                    <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 8px;">Click to test standard GET responses in a new browser tab:</p>
+                    <div class="quick-links">
+                        <a class="quick-link" href="/api/pharmaos1/users/test/ping" target="_blank">Health Check (/test/ping)</a>
+                        <a class="quick-link" href="/api/pharmaos1/users/all" target="_blank">View All Users (/all)</a>
+                        <a class="quick-link" href="/api/pharmaos1/users/1" target="_blank">View User #1 (/1)</a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Live Response Console -->
+            <div>
+                <div class="console-panel">
+                    <div class="console-header">
+                        <div>
+                            <span style="font-weight: 700;">📡 Live Response Console</span>
+                            <div id="request-target" style="font-size: 0.8rem; color: #94a3b8; margin-top: 2px;">Waiting for request...</div>
+                        </div>
+                        <span id="response-status" class="console-status status-neutral">READY</span>
+                    </div>
+                    <pre id="response-body">// Press any button on the left to test the API.
+// Results and HTTP status codes will be printed here.</pre>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const baseUrl = '/api/pharmaos1/users';
+
+        // Check backend ping on page load
+        async function checkBackend() {
+            try {
+                const res = await fetch(`${baseUrl}/test/ping`);
+                if (res.ok) {
+                    const data = await res.json();
+                    document.getElementById('backend-status').textContent = '● Backend Connected';
+                    document.getElementById('backend-status').style.background = '#dcfce7';
+                    document.getElementById('backend-status').style.color = '#15803d';
+                }
+            } catch (e) {
+                document.getElementById('backend-status').textContent = '○ Backend Disconnected';
+                document.getElementById('backend-status').style.background = '#fee2e2';
+                document.getElementById('backend-status').style.color = '#b91c1c';
+            }
+        }
+        checkBackend();
+
+        function renderConsole(method, url, status, data) {
+            document.getElementById('request-target').textContent = `${method} ${url}`;
+            const statusBadge = document.getElementById('response-status');
+            statusBadge.textContent = `HTTP ${status}`;
+            if (status >= 200 && status < 300) {
+                statusBadge.className = 'console-status status-success';
+            } else {
+                statusBadge.className = 'console-status status-error';
+            }
+            document.getElementById('response-body').textContent = typeof data === 'object' ? JSON.stringify(data, null, 2) : data;
+        }
+
+        async function parseResponse(res) {
+            const text = await res.text();
+            try {
+                return JSON.parse(text);
+            } catch (e) {
+                return text || `(Empty response body, HTTP ${res.status} ${res.statusText})`;
+            }
+        }
+
+        async function submitRegister() {
+            const body = {
+                fullname: document.getElementById('reg-fullname').value,
+                emailid: document.getElementById('reg-email').value,
+                passwordHash: document.getElementById('reg-password').value,
+                phoneno: document.getElementById('reg-phone').value,
+                role: document.getElementById('reg-role').value
+            };
+            const url = `${baseUrl}/register`;
+            try {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const data = await parseResponse(res);
+                renderConsole('POST', url, res.status, data);
+                if (res.ok) {
+                    // autofill login
+                    document.getElementById('login-identifier').value = body.emailid;
+                    document.getElementById('login-password').value = body.passwordHash;
+                    document.getElementById('login-role').value = body.role;
+                }
+            } catch (err) {
+                renderConsole('POST', url, 500, { error: err.message });
+            }
+        }
+
+        async function submitLogin() {
+            const body = {
+                userId: document.getElementById('login-identifier').value,
+                passwordHash: document.getElementById('login-password').value,
+                role: document.getElementById('login-role').value || null
+            };
+            const url = `${baseUrl}/login`;
+            try {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const data = await parseResponse(res);
+                renderConsole('POST', url, res.status, data);
+                if (res.ok && data.userid) {
+                    document.getElementById('profile-id').value = data.userid;
+                }
+            } catch (err) {
+                renderConsole('POST', url, 500, { error: err.message });
+            }
+        }
+
+        async function fetchProfile() {
+            const id = document.getElementById('profile-id').value.trim();
+            if (!id) return;
+            const url = `${baseUrl}/profile/${encodeURIComponent(id)}`;
+            try {
+                const res = await fetch(url);
+                const data = await parseResponse(res);
+                renderConsole('GET', url, res.status, data);
+            } catch (err) {
+                renderConsole('GET', url, 500, { error: err.message });
+            }
+        }
+
+        async function submitPasswordReset() {
+            const body = {
+                email: document.getElementById('reset-email').value,
+                oldPassword: document.getElementById('reset-old-pass').value,
+                newPassword: document.getElementById('reset-new-pass').value
+            };
+            const url = `${baseUrl}/password-reset`;
+            try {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const data = await parseResponse(res);
+                renderConsole('POST', url, res.status, data);
+            } catch (err) {
+                renderConsole('POST', url, 500, { error: err.message });
+            }
+        }
+
+        function randomizeRegister() {
+            const rand = Math.floor(1000 + Math.random() * 9000);
+            document.getElementById('reg-fullname').value = `User ${rand}`;
+            document.getElementById('reg-email').value = `user${rand}@pharmaos.com`;
+            document.getElementById('reg-phone').value = `98${Math.floor(10000000 + Math.random() * 90000000)}`;
+            document.getElementById('reg-password').value = `Secret${rand}`;
+        }
+    </script>
+</body>
+</html>
