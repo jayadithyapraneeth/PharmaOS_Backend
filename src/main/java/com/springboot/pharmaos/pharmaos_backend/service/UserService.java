@@ -6,6 +6,7 @@ import com.springboot.pharmaos.pharmaos_backend.dto.PasswordResetRequestDTO;
 import com.springboot.pharmaos.pharmaos_backend.dto.UserDTO;
 import com.springboot.pharmaos.pharmaos_backend.entity.DocumentVerificationStatus;
 import com.springboot.pharmaos.pharmaos_backend.entity.UserDetails;
+import com.springboot.pharmaos.pharmaos_backend.entity.UserRole;
 import com.springboot.pharmaos.pharmaos_backend.repository.UserRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -32,15 +33,9 @@ public class UserService {
 //                .map(u -> new UserDTO(u.getUserid(), u.getFullname(), u.getEmailid(), u.getPhoneno(), u.getRole(), u.getAccountstatus()));
 //    }
 
-    public List<UserDTO> getAllUsers() {
-        return userRepository.findAll().stream()
-                .map(u -> new UserDTO(u.getUserid(), u.getFullname(), u.getEmailid(), u.getPhoneno(), u.getRole(), u.getAccountstatus()))
-                .toList();
-    }
-
     public Optional<UserDTO> getUserProfileByIdentifier(String identifier) {
         return findUserByIdentifier(identifier)
-                .map(u -> new UserDTO(u.getUserid(), u.getFullname(), u.getEmailid(), u.getPhoneno(), u.getRole(), u.getAccountstatus()));
+                .map(u -> new UserDTO(u.getUserid(), u.getFullname(), u.getEmailid(), u.getPhoneno(), u.getRole(), u.getAccountstatus(), u.getDocumentverificationstatus(), u.getLicensenumber(), u.getDocumentUrl()));
     }
 
     public Optional<UserDetails> findByEmail(String email) {
@@ -58,8 +53,8 @@ public class UserService {
         }
 
         try {
-            Integer numericId = Integer.parseInt(cleanId);
-            Optional<UserDetails> userById = userRepository.findById(numericId);
+            //Integer numericId = //Integer.parseInt(cleanId);
+            Optional<UserDetails> userById = userRepository.findById(cleanId);
             if (userById.isPresent()) {
                 return userById;
             }
@@ -128,7 +123,7 @@ public class UserService {
     }
 
     @Transactional
-    public UserDetails updateUserProfile(int userId, UserDetails updatedInfo) {
+    public UserDetails updateUserProfile(String userId, UserDetails updatedInfo) {
         UserDetails existing = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found with ID: " + userId));
 

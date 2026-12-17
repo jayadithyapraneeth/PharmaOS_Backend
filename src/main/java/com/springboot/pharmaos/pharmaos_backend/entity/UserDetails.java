@@ -30,7 +30,6 @@ public class UserDetails {
     private String phoneno;
 
     @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(name = "role", nullable = false)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     private UserRole role;
