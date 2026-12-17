@@ -7,7 +7,7 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
-//@Component//without this annotation seeder don't get executed in the server startup
+@Component//without this annotation seeder don't get executed in the server startup
 public class AdminSeeder implements CommandLineRunner {
 
     private final UserRepository userRepository;
